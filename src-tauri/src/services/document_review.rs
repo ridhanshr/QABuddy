@@ -3162,6 +3162,24 @@ mod tests {
     use crate::models::app_config::AppConfig;
     use crate::models::document_review::{JiraExecutionSummary, ReviewSummary};
 
+    /// Local-only reference exports from `requirement/`. That folder is git-ignored
+    /// because the files hold internal Confluence content, so they do not exist on a
+    /// clean checkout or in CI. Tests that need them are skipped (with a message)
+    /// instead of failing to compile.
+    fn reference_html(name: &str) -> Option<String> {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("requirement")
+            .join(name);
+        match std::fs::read_to_string(&path) {
+            Ok(content) => Some(content),
+            Err(_) => {
+                eprintln!("SKIP: reference fixture not found: {}", path.display());
+                None
+            }
+        }
+    }
+
     #[test]
     fn aggregates_confluence_executed_metric() {
         let text = "Test cases executed : 64 test cases (100.00%)";
@@ -3311,7 +3329,9 @@ mod tests {
 
     #[test]
     fn reference_sit_html_satisfies_structure_and_strategy_labels() {
-        let html = include_str!("../../../requirement/SIT.html");
+        let Some(html) = reference_html("SIT.html") else {
+            return;
+        };
         let page = page_data(serde_json::json!({
             "id": "1814292033",
             "title": "01. System Integration Test For CCEDUR",
@@ -3364,7 +3384,7 @@ mod tests {
 
         let html = r#"<table><tr><td><strong>System Design</strong></td><td><a href="https://confluence.example/pages/123">CR260205_System Design</a></td></tr></table>"#;
         assert_eq!(
-            extract_tmp_link(html, &["system design"]).as_deref(),
+            extract_tmp_link(&html, &["system design"]).as_deref(),
             Some("https://confluence.example/pages/123")
         );
     }
@@ -3384,7 +3404,7 @@ mod tests {
             CCEDUR-180
         </ac:parameter></ac:structured-macro></td></tr></table>"#;
         assert_eq!(
-            extract_tmp_link(html, &["jira"]).as_deref(),
+            extract_tmp_link(&html, &["jira"]).as_deref(),
             Some("CCEDUR-180")
         );
     }
@@ -3429,8 +3449,10 @@ mod tests {
 
     #[test]
     fn does_not_pick_test_plan_link_for_system_design_on_tmpccloa() {
-        let html = include_str!("../../../requirement/TMPCCLOA.html");
-        let link = extract_tmp_link(html, &["system design"]);
+        let Some(html) = reference_html("TMPCCLOA.html") else {
+            return;
+        };
+        let link = extract_tmp_link(&html, &["system design"]);
         assert_eq!(
             link.as_deref(),
             Some("/spaces/SKU/pages/1558451076/CR260102_System+Design"),
@@ -3440,8 +3462,10 @@ mod tests {
 
     #[test]
     fn does_not_pick_test_plan_link_for_system_design_on_tmp() {
-        let html = include_str!("../../../requirement/TMP.html");
-        let link = extract_tmp_link(html, &["system design"]);
+        let Some(html) = reference_html("TMP.html") else {
+            return;
+        };
+        let link = extract_tmp_link(&html, &["system design"]);
         assert_eq!(
             link.as_deref(),
             Some("https://confluence.bri.co.id/x/3yi7Xg"),
@@ -3451,8 +3475,10 @@ mod tests {
 
     #[test]
     fn extracts_requirement_link_from_tmpccloa() {
-        let html = include_str!("../../../requirement/TMPCCLOA.html");
-        let link = extract_tmp_link(html, &["requirement"]);
+        let Some(html) = reference_html("TMPCCLOA.html") else {
+            return;
+        };
+        let link = extract_tmp_link(&html, &["requirement"]);
         assert_eq!(
             link.as_deref(),
             Some("/spaces/BRD2022/pages/1567593247/BRD+2026+010+CONS+CDD+Automation+Loan+On+Apps")
@@ -3461,8 +3487,10 @@ mod tests {
 
     #[test]
     fn extracts_jira_link_from_tmpccloa() {
-        let html = include_str!("../../../requirement/TMPCCLOA.html");
-        let link = extract_tmp_link(html, &["jira"]);
+        let Some(html) = reference_html("TMPCCLOA.html") else {
+            return;
+        };
+        let link = extract_tmp_link(&html, &["jira"]);
         assert_eq!(
             link.as_deref(),
             Some("https://jira.bri.co.id/projects/CCALOA")
@@ -3471,8 +3499,10 @@ mod tests {
 
     #[test]
     fn extracts_sit_test_level_jira_link_from_sit_html() {
-        let html = include_str!("../../../requirement/SIT.html");
-        let key = extract_sit_jira_link(html, &["test level", "test types"]);
+        let Some(html) = reference_html("SIT.html") else {
+            return;
+        };
+        let key = extract_sit_jira_link(&html, &["test level", "test types"]);
         assert_eq!(key.as_deref(), Some("CCEDUR-173"));
     }
 
@@ -3480,7 +3510,7 @@ mod tests {
     fn extracts_sit_test_level_jira_link_from_jira_macro() {
         let html = r#"<table><tr><td><strong>Test Level / Test Types *</strong></td><td><p>Functional (SIT)</p><ac:structured-macro ac:name="jira"><ac:parameter ac:name="key">CCEDUR-180</ac:parameter></ac:structured-macro></td></tr></table>"#;
         assert_eq!(
-            extract_sit_jira_link(html, &["test level", "test types"]).as_deref(),
+            extract_sit_jira_link(&html, &["test level", "test types"]).as_deref(),
             Some("CCEDUR-180")
         );
     }
@@ -3489,7 +3519,7 @@ mod tests {
     fn extracts_sit_test_level_jira_link_from_data_jira_key() {
         let html = r#"<table><tr><td>Test Level / Test Types *</td><td><span class="jira-issue" data-jira-key="CCEDUR-191"><a href="/browse/CCEDUR-191">CCEDUR-191</a></span></td></tr></table>"#;
         assert_eq!(
-            extract_sit_jira_link(html, &["test level", "test types"]).as_deref(),
+            extract_sit_jira_link(&html, &["test level", "test types"]).as_deref(),
             Some("CCEDUR-191")
         );
     }
@@ -3498,7 +3528,7 @@ mod tests {
     fn sit_test_level_returns_none_when_label_missing() {
         let html = r#"<table><tr><td>Other Field</td><td><ac:structured-macro ac:name="jira"><ac:parameter ac:name="key">CCEDUR-180</ac:parameter></ac:structured-macro></td></tr></table>"#;
         assert_eq!(
-            extract_sit_jira_link(html, &["test level", "test types"]),
+            extract_sit_jira_link(&html, &["test level", "test types"]),
             None
         );
     }
@@ -3511,7 +3541,7 @@ mod tests {
             <tr><td>Test Execution</td><td><ac:structured-macro ac:name="jira"><ac:parameter ac:name="key">CCEDUR-180</ac:parameter></ac:structured-macro></td></tr>
         </table>"#;
         assert_eq!(
-            extract_sit_jira_link(html, &["test level", "test types"]).as_deref(),
+            extract_sit_jira_link(&html, &["test level", "test types"]).as_deref(),
             Some("CCEDUR-173")
         );
     }
@@ -3668,6 +3698,9 @@ mod tests {
 
     #[test]
     fn storage_and_view_duplication_does_not_double_table_count_or_findings() {
+        // Each table leaves one required column (Expected Result) empty so that it
+        // yields exactly one completeness FAIL. ("Kategori" is no longer a required
+        // column, see commit 8dbb2f1, so it cannot be used to trigger the FAIL.)
         let make_table = |i: usize| {
             format!(
                 r#"<table>
@@ -3675,7 +3708,7 @@ mod tests {
                     <tr><td><strong>Function</strong></td><td>Rollback</td></tr>
                     <tr><td><strong>Input Data</strong></td><td>-</td></tr>
                     <tr><td><strong>Steps</strong></td><td>1. run</td></tr>
-                    <tr><td><strong>Expected Result</strong></td><td>success</td></tr>
+                    <tr><td><strong>Expected Result</strong></td><td></td></tr>
                     <tr><td><strong>Result</strong></td><td>Passed</td></tr>
                     <tr><td><strong>Screen Capture</strong></td><td>image.png</td></tr>
                 </table>"#,

@@ -239,6 +239,7 @@ async fn sync_uploads_all_images_per_expand_group() {
     let payload = SyncToConfluencePayload {
         entries: vec![entry_json("entry-1", images)],
         deleted_table_indices: vec![],
+        invalid_jira_keys: vec![],
     };
 
     let (state, result) = run_sync(payload).await;
@@ -283,6 +284,7 @@ async fn sync_patches_existing_table_with_all_images_per_expand() {
     let payload = SyncToConfluencePayload {
         entries: vec![entry],
         deleted_table_indices: vec![],
+        invalid_jira_keys: vec![],
     };
 
     let (state, result) = run_sync(payload).await;
@@ -406,6 +408,7 @@ async fn sync_updates_table_whose_screen_capture_cell_has_expand_macros() {
     let payload = SyncToConfluencePayload {
         entries: vec![entry],
         deleted_table_indices: vec![],
+        invalid_jira_keys: vec![],
     };
 
     let result = service
@@ -444,6 +447,7 @@ async fn sync_uploads_duplicate_named_images_as_distinct_attachments() {
     let payload = SyncToConfluencePayload {
         entries: vec![entry_json("entry-1", images)],
         deleted_table_indices: vec![],
+        invalid_jira_keys: vec![],
     };
 
     let (state, result) = run_sync(payload).await;
@@ -470,6 +474,7 @@ async fn sync_retries_transient_upload_errors() {
     let payload = SyncToConfluencePayload {
         entries: vec![entry_json("entry-1", images)],
         deleted_table_indices: vec![],
+        invalid_jira_keys: vec![],
     };
     let state = Arc::new(Mutex::new(MockState {
         fail_next_uploads: 2,
@@ -493,6 +498,7 @@ async fn sync_reports_failed_uploads_in_result() {
     let payload = SyncToConfluencePayload {
         entries: vec![entry_json("entry-1", images)],
         deleted_table_indices: vec![],
+        invalid_jira_keys: vec![],
     };
     let state = Arc::new(Mutex::new(MockState {
         fail_next_uploads: usize::MAX,
@@ -527,6 +533,7 @@ async fn sync_replaces_existing_attachment_on_duplicate_name_error() {
     let payload = SyncToConfluencePayload {
         entries: vec![entry_json("entry-1", images)],
         deleted_table_indices: vec![],
+        invalid_jira_keys: vec![],
     };
     let state = Arc::new(Mutex::new(MockState {
         duplicate_name_error_for: Some("TC001-Login-flow-2.png".to_string()),
@@ -558,6 +565,7 @@ async fn reparse_returns_all_images_per_expand_after_sync() {
     let payload = SyncToConfluencePayload {
         entries: vec![entry_json("entry-1", images)],
         deleted_table_indices: vec![],
+        invalid_jira_keys: vec![],
     };
 
     let (state, _result) = run_sync(payload).await;
@@ -764,6 +772,7 @@ async fn sync_updates_table_with_view_format_expand_cells() {
     let payload = SyncToConfluencePayload {
         entries: vec![entry],
         deleted_table_indices: vec![],
+        invalid_jira_keys: vec![],
     };
 
     let _result = service
