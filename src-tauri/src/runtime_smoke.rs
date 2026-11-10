@@ -192,6 +192,7 @@ mod tests {
                             code: None,
                             expires_at: None,
                             last_used_at: None,
+                            ..Default::default()
                         }) {
                             blockers.push(format!("rag upsert failed: {e}"));
                         } else {

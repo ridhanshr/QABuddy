@@ -1820,6 +1820,8 @@ Output JSON dengan skema berikut:
                     }),
                     expires_at: Some(expires.to_rfc3339()),
                     last_used_at: Some(now.to_rfc3339()),
+                    embedding_model: Some(CODE_EMBEDDING_MODEL.to_string()),
+                    ..Default::default()
                 })
                 .map_err(|e| e.to_string())?;
                 indexed_chunks += 1;
@@ -2421,6 +2423,7 @@ mod tests {
             }),
             expires_at: None,
             last_used_at: None,
+            ..Default::default()
         };
         let block = BitbucketService::render_rag_chunk(&chunk);
         assert!(block.contains("### File: src/a.rs (lines 10-12)"));
@@ -2455,6 +2458,7 @@ mod tests {
                 }),
                 expires_at: None,
                 last_used_at: None,
+                ..Default::default()
             }
         };
         // 40 chunks, several containing changes far apart.

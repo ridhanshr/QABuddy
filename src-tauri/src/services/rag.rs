@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 use crate::models::rag::{CodeChunkMeta, RagSearchResult, RagStats};
 use crate::services::error::{Result, ServiceError};
 
-const STORE_VERSION: u32 = 1;
+/// v2: `VectorChunk` gained project / embedding-model / document metadata
+/// (all optional, so v1 chunks still deserialize).
+const STORE_VERSION: u32 = 2;
 const MAX_CHUNK_SIZE: usize = 800;
 const CHUNK_OVERLAP: usize = 100;
 
@@ -23,7 +25,7 @@ pub const CODE_CHUNK_LINES: usize = 80;
 pub const CODE_CHUNK_OVERLAP: usize = 20;
 
 /// A single embedded text chunk.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VectorChunk {
     pub id: String,
@@ -45,6 +47,45 @@ pub struct VectorChunk {
     /// RFC3339 instant of the last retrieval (used for the sliding TTL).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_used_at: Option<String>,
+    /// Project the chunk belongs to. Required for project-scoped retrieval
+    /// (`search_scoped`); `None` on legacy chunks, which are never returned by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    /// Embedding model that produced `embedding`. Vectors from different models
+    /// are not comparable even when their dimensions match (e.g. `nomic-embed-text`
+    /// and `embeddinggemma` are both 768-d). `None` on legacy chunks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embedding_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
+}
+
+/// Mandatory scope for [`RagService::search_scoped`]. Metadata is filtered first,
+/// similarity is only computed on the chunks that pass.
+#[derive(Debug, Clone, Default)]
+pub struct ScopedQuery<'a> {
+    /// Active project. Must be non-empty.
+    pub project_id: &'a str,
+    /// Model that produced the query embedding. Must be non-empty; chunks from any
+    /// other model (or of unknown model) are skipped.
+    pub embedding_model: &'a str,
+    pub source: Option<&'a str>,
+    pub document_type: Option<&'a str>,
+    /// Chunks scoring below this are dropped (abstention threshold).
+    pub min_similarity: Option<f64>,
+}
+
+/// A chunk together with its similarity to the query.
+#[derive(Debug, Clone)]
+pub struct ScoredChunk {
+    pub score: f64,
+    pub chunk: VectorChunk,
 }
 
 /// Persisted vector store metadata (sled stores the chunks as individual keys).
@@ -292,6 +333,11 @@ impl RagService {
 
     /// Compute cosine similarity between two vectors.
     pub fn cosine_similarity(a: &[f64], b: &[f64]) -> f64 {
+        // Vectors of different length come from different models; comparing a
+        // truncated prefix would give a meaningless score instead of an error.
+        if a.is_empty() || a.len() != b.len() {
+            return 0.0;
+        }
         let dot = a.iter().zip(b.iter()).map(|(x, y)| x * y).sum::<f64>();
         let norm_a = a.iter().map(|x| x * x).sum::<f64>().sqrt();
         let norm_b = b.iter().map(|y| y * y).sum::<f64>().sqrt();
@@ -348,6 +394,93 @@ impl RagService {
             .collect();
         scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
         scored.into_iter().take(limit).map(|(_, c)| c).collect()
+    }
+
+    /// Project-scoped semantic search (FRD FR-007). Rejects queries without a
+    /// `project_id` or `embedding_model`, filters on metadata first, skips chunks
+    /// produced by another model or with a different vector length, then ranks by
+    /// cosine similarity and applies the optional `min_similarity` threshold.
+    pub fn search_scoped(
+        &self,
+        query_embedding: &[f64],
+        limit: usize,
+        scope: &ScopedQuery<'_>,
+    ) -> Result<Vec<ScoredChunk>> {
+        if scope.project_id.trim().is_empty() {
+            return Err(ServiceError::Config(
+                "project_id is required for scoped retrieval".into(),
+            ));
+        }
+        if scope.embedding_model.trim().is_empty() {
+            return Err(ServiceError::Config(
+                "embedding_model is required for scoped retrieval".into(),
+            ));
+        }
+        let mut scored: Vec<ScoredChunk> = Vec::new();
+        for item in self.db.iter() {
+            let (_key, val) = match item {
+                Ok(kv) => kv,
+                Err(_) => continue,
+            };
+            let chunk = match serde_json::from_slice::<VectorChunk>(&val) {
+                Ok(c) => c,
+                Err(_) => continue,
+            };
+            if chunk.project_id.as_deref() != Some(scope.project_id)
+                || chunk.embedding_model.as_deref() != Some(scope.embedding_model)
+                || chunk.embedding.len() != query_embedding.len()
+                || scope.source.map_or(false, |s| chunk.source != s)
+                || scope
+                    .document_type
+                    .map_or(false, |d| chunk.document_type.as_deref() != Some(d))
+            {
+                continue;
+            }
+            let score = Self::cosine_similarity(query_embedding, &chunk.embedding);
+            if scope.min_similarity.map_or(false, |m| score < m) {
+                continue;
+            }
+            scored.push(ScoredChunk { score, chunk });
+        }
+        scored.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+        scored.truncate(limit);
+        Ok(scored)
+    }
+
+    /// Number of chunks per embedding model (`"unknown"` for legacy chunks). More
+    /// than one entry means the store mixes vector spaces.
+    pub fn embedding_model_counts(&self) -> std::collections::BTreeMap<String, u64> {
+        let mut out = std::collections::BTreeMap::new();
+        for chunk in self.all_chunks() {
+            let key = chunk.embedding_model.unwrap_or_else(|| "unknown".to_string());
+            *out.entry(key).or_insert(0u64) += 1;
+        }
+        out
+    }
+
+    /// Remove every chunk not produced by `model` (legacy chunks of unknown model
+    /// included), optionally limited to one source. Use when switching embedding
+    /// models, before re-indexing. Returns the number of removed chunks.
+    pub fn purge_not_model(&self, model: &str, source: Option<&str>) -> Result<u64> {
+        let mut to_remove: Vec<Vec<u8>> = Vec::new();
+        for item in self.db.iter() {
+            let (key, val) = item?;
+            if key == Self::meta_key() {
+                continue;
+            }
+            if let Ok(chunk) = serde_json::from_slice::<VectorChunk>(&val) {
+                let in_scope = source.map_or(true, |s| chunk.source == s);
+                if in_scope && chunk.embedding_model.as_deref() != Some(model) {
+                    to_remove.push(key.to_vec());
+                }
+            }
+        }
+        let count = to_remove.len() as u64;
+        for k in to_remove {
+            self.db.remove(k)?;
+        }
+        self.db.flush()?;
+        Ok(count)
     }
 
     /// Stats for the RAG dashboard.
@@ -552,6 +685,7 @@ mod tests {
             code: None,
             expires_at: None,
             last_used_at: None,
+            ..Default::default()
         })
         .unwrap();
         svc.upsert_chunk(VectorChunk {
@@ -567,6 +701,7 @@ mod tests {
             code: None,
             expires_at: None,
             last_used_at: None,
+            ..Default::default()
         })
         .unwrap();
         let results = svc.search(&[1.0, 0.0], 2, None);
@@ -577,5 +712,95 @@ mod tests {
         let stats = svc.stats();
         assert_eq!(stats.total_chunks, 2);
         assert_eq!(stats.confluence_pages, 2);
+    }
+
+    fn scoped_chunk(id: &str, project: Option<&str>, model: Option<&str>, emb: Vec<f64>) -> VectorChunk {
+        VectorChunk {
+            id: id.into(),
+            source: "confluence".into(),
+            source_id: format!("page-{id}"),
+            content: format!("content {id}"),
+            embedding: emb,
+            project_id: project.map(String::from),
+            embedding_model: model.map(String::from),
+            ..Default::default()
+        }
+    }
+
+    fn temp_store() -> (RagService, PathBuf) {
+        let tmp = std::env::temp_dir().join(format!("qa-buddy-rag-test-{}", uuid::Uuid::new_v4()));
+        (RagService::open(tmp.clone()), tmp)
+    }
+
+    #[test]
+    fn legacy_chunk_without_new_fields_still_deserializes() {
+        let json = r#"{"id":"c1","source":"confluence","sourceId":"p1","sourceTitle":"T","sourceUrl":"/u","content":"x","embedding":[1.0,0.0],"indexedAt":"2026-01-01"}"#;
+        let chunk: VectorChunk = serde_json::from_str(json).unwrap();
+        assert!(chunk.project_id.is_none());
+        assert!(chunk.embedding_model.is_none());
+    }
+
+    #[test]
+    fn cosine_similarity_dimension_mismatch_is_zero() {
+        assert_eq!(RagService::cosine_similarity(&[1.0, 0.0], &[1.0, 0.0, 0.0]), 0.0);
+        assert_eq!(RagService::cosine_similarity(&[], &[]), 0.0);
+    }
+
+    #[test]
+    fn scoped_search_requires_project_and_model() {
+        let (svc, tmp) = temp_store();
+        let no_project = ScopedQuery { project_id: " ", embedding_model: "m", ..Default::default() };
+        assert!(svc.search_scoped(&[1.0, 0.0], 5, &no_project).is_err());
+        let no_model = ScopedQuery { project_id: "P", embedding_model: "", ..Default::default() };
+        assert!(svc.search_scoped(&[1.0, 0.0], 5, &no_model).is_err());
+        drop(svc);
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    #[test]
+    fn scoped_search_isolates_project_model_and_dimension() {
+        let (svc, tmp) = temp_store();
+        svc.upsert_chunk(scoped_chunk("a", Some("CCEDUR"), Some("m1"), vec![1.0, 0.0])).unwrap();
+        svc.upsert_chunk(scoped_chunk("b", Some("OTHER"), Some("m1"), vec![1.0, 0.0])).unwrap();
+        svc.upsert_chunk(scoped_chunk("c", Some("CCEDUR"), Some("m2"), vec![1.0, 0.0])).unwrap();
+        svc.upsert_chunk(scoped_chunk("d", Some("CCEDUR"), None, vec![1.0, 0.0])).unwrap();
+        svc.upsert_chunk(scoped_chunk("e", None, Some("m1"), vec![1.0, 0.0])).unwrap();
+        svc.upsert_chunk(scoped_chunk("f", Some("CCEDUR"), Some("m1"), vec![1.0, 0.0, 0.0])).unwrap();
+        svc.upsert_chunk(scoped_chunk("g", Some("CCEDUR"), Some("m1"), vec![0.0, 1.0])).unwrap();
+
+        let scope = ScopedQuery { project_id: "CCEDUR", embedding_model: "m1", ..Default::default() };
+        let hits = svc.search_scoped(&[1.0, 0.0], 10, &scope).unwrap();
+        let ids: Vec<&str> = hits.iter().map(|h| h.chunk.id.as_str()).collect();
+        // Only same project, same model, same vector length; best match first.
+        assert_eq!(ids, vec!["a", "g"]);
+
+        // Abstention threshold drops the orthogonal chunk.
+        let strict = ScopedQuery { min_similarity: Some(0.5), ..scope.clone() };
+        let hits = svc.search_scoped(&[1.0, 0.0], 10, &strict).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].chunk.id, "a");
+
+        drop(svc);
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    #[test]
+    fn purge_not_model_removes_other_and_legacy_chunks() {
+        let (svc, tmp) = temp_store();
+        svc.upsert_chunk(scoped_chunk("keep", Some("P"), Some("m1"), vec![1.0])).unwrap();
+        svc.upsert_chunk(scoped_chunk("other", Some("P"), Some("m2"), vec![1.0])).unwrap();
+        svc.upsert_chunk(scoped_chunk("legacy", Some("P"), None, vec![1.0])).unwrap();
+
+        let counts = svc.embedding_model_counts();
+        assert_eq!(counts.len(), 3);
+        assert_eq!(counts.get("unknown"), Some(&1));
+
+        assert_eq!(svc.purge_not_model("m1", None).unwrap(), 2);
+        let counts = svc.embedding_model_counts();
+        assert_eq!(counts.len(), 1);
+        assert_eq!(counts.get("m1"), Some(&1));
+
+        drop(svc);
+        let _ = std::fs::remove_dir_all(tmp);
     }
 }

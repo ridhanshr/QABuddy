@@ -97,6 +97,8 @@ pub async fn rag_index_confluence(
                     code: None,
                     expires_at: None,
                     last_used_at: None,
+                    embedding_model: Some(EMBEDDING_MODEL.to_string()),
+                    ..Default::default()
                 })
                 .map_err(|e| e.to_string())?;
         }
@@ -263,6 +265,8 @@ pub async fn rag_index_jira(
                     code: None,
                     expires_at: None,
                     last_used_at: None,
+                    embedding_model: Some(EMBEDDING_MODEL.to_string()),
+                    ..Default::default()
                 })
                 .map_err(|e| e.to_string())?;
         }
