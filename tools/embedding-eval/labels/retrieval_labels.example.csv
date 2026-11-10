@@ -1,0 +1,10 @@
+case_id,query,gold_page_id,gold_heading,expect_missing
+# Salin menjadi retrieval_labels.csv (hapus baris yang diawali tanda #). Isi 20-30 baris.
+# query          : pertanyaan/kebutuhan field, ditulis seperti QA mencari di dokumen sumber
+# gold_page_id   : ID halaman sumber yang benar
+# gold_heading   : teks heading section yang benar pada halaman tersebut (boleh kosong = cukup halamannya)
+# expect_missing : 1 jika memang TIDAK ada jawaban di dokumen project (untuk kalibrasi min_similarity), selain itu 0
+# Gunakan beberapa jenis: field TMP (Product Risk, Project Risk, Scope, Assumption) dan coverage requirement -> test case.
+#R001,risiko produk pada fitur dashboard URL referral,1644049400,Risk,0
+#R002,batasan akses role supervisor,1644049400,Acceptance Criteria,0
+#R003,jadwal rollback production,,,1

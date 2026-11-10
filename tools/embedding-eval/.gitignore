@@ -1,0 +1,12 @@
+# Berisi isi dokumen kantor. Jangan pernah di-commit atau dibagikan.
+.cache/
+corpus_pages.txt
+labels/*.csv
+# Hanya angka dan ID, aman dibagikan, tetapi tetap tidak di-commit secara default.
+out/
+__pycache__/
+!labels/*.example.csv
+
+# Cadangan dan salinan lokal (bisa berisi teks dokumen atau page ID kantor)
+*.bak
+*copy*

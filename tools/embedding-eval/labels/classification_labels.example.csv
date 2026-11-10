@@ -1,0 +1,8 @@
+case_id,page_id,heading,contains,baseline_page_id,baseline_heading,label
+# Salin menjadi classification_labels.csv. Isi 15-20 baris dengan campuran 3 label.
+# page_id/heading : bagian pada dokumen project yang diperiksa (contains = potongan teks opsional untuk memilih baris)
+# baseline_page_id/baseline_heading : bagian yang sama pada template baseline resmi
+# label : template_example | project_data | ambiguous
+#C001,1644049317,Product Risk,,1000000001,Product Risk,template_example
+#C002,1644049317,Project Risk,,1000000001,Project Risk,project_data
+#C003,1644049317,Items & Test Scope,,1000000001,Items & Test Scope,ambiguous

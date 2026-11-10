@@ -1,0 +1,6 @@
+pair_id,page_id_a,heading_a,contains_a,page_id_b,heading_b,contains_b,is_duplicate
+# Salin menjadi duplicate_labels.csv. Isi 15-20 pasangan, minimal 5 duplikat dan 5 bukan duplikat.
+# contains_a/b : potongan teks untuk memilih satu baris test case (opsional)
+# is_duplicate : 1 jika kedua scenario pada dasarnya sama, 0 jika berbeda
+#D001,1644050001,SIT Scenario,login dengan role supervisor,1644050002,UAT Scenario,login supervisor berhasil,1
+#D002,1644050001,SIT Scenario,filter periode,1644050002,UAT Scenario,tandai URL kadaluarsa,0
