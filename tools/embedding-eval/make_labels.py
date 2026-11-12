@@ -79,12 +79,13 @@ def last_heading(path: list[str]) -> str:
     return ""
 
 
-def pick(blocks: list[dict], n: int, rng: random.Random, lo: int, hi: int, need_heading: bool) -> list[dict]:
+def pick(blocks: list[dict], n: int, rng: random.Random, lo: int, hi: int, need_heading: bool,
+         exclude: frozenset = frozenset()) -> list[dict]:
     """Ambil n blok, bergiliran antar halaman agar merata."""
     seen, by_page = set(), {}
     for b in blocks:
         t = b["text"]
-        if not (lo <= len(t) <= hi) or t in seen or b["kind"] not in ("para", "row"):
+        if not (lo <= len(t) <= hi) or t in seen or b["kind"] not in ("para", "row") or t[:160] in exclude:
             continue
         if need_heading and not last_heading(b["path"]):
             continue
@@ -122,6 +123,10 @@ def main():
     ap.add_argument("--n-dup", type=int, default=8, help="jumlah pasangan positif (negatif dibuat 1:1 + acak)")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--dry-run", action="store_true", help="Hanya hitung halaman/blok, tanpa memanggil LLM")
+    ap.add_argument("--retrieval-only", action="store_true", help="Hanya buat label retrieval")
+    ap.add_argument("--retrieval-out", default="retrieval_labels.csv", help="Nama berkas di folder labels/")
+    ap.add_argument("--exclude-from", help="Berkas label retrieval yang kutipannya tidak boleh dipakai lagi")
+    ap.add_argument("--no-offtopic", action="store_true", help="Jangan tambahkan pertanyaan di luar topik")
     a = ap.parse_args()
     local_only(a.ollama)
     rng = random.Random(a.seed)
@@ -146,7 +151,11 @@ def main():
         sys.exit("Blok teks terlalu sedikit untuk membuat label.")
 
     # ---- Retrieval ------------------------------------------------------
-    cand = pick(content, a.n_retrieval, rng, 60, 500, need_heading=True)
+    exclude = frozenset()
+    if a.exclude_from:
+        with open(a.exclude_from, encoding="utf-8-sig", newline="") as f:
+            exclude = frozenset(r.get("review_source", "") for r in csv.DictReader(f) if r.get("review_source"))
+    cand = pick(content, a.n_retrieval, rng, 60, 500, need_heading=True, exclude=exclude)
     ret, skipped = [], 0
     for i, b in enumerate(cand, 1):
         q = llm(
@@ -165,12 +174,16 @@ def main():
             "review_source": b["text"][:160],
         })
         print(f"  retrieval {i}/{len(cand)}", end="\r", flush=True)
-    for q in OFF_TOPIC:
-        ret.append({"case_id": f"R{len(ret) + 1:03d}", "query": q, "gold_page_id": "", "gold_heading": "",
-                    "expect_missing": "1", "review_source": ""})
-    write(ev.ROOT / "labels" / "retrieval_labels.csv",
+    n_answer = len(ret)
+    if not a.no_offtopic:
+        for q in OFF_TOPIC:
+            ret.append({"case_id": f"R{len(ret) + 1:03d}", "query": q, "gold_page_id": "", "gold_heading": "",
+                        "expect_missing": "1", "review_source": ""})
+    write(ev.ROOT / "labels" / a.retrieval_out,
           ["case_id", "query", "gold_page_id", "gold_heading", "expect_missing", "review_source"], ret)
-    print(f"\nretrieval_labels.csv: {len(ret)} baris ({len(ret) - len(OFF_TOPIC)} dengan jawaban, {len(OFF_TOPIC)} tanpa jawaban, {skipped} dibuang)")
+    print(f"\n{a.retrieval_out}: {len(ret)} baris ({n_answer} dengan jawaban, {len(ret) - n_answer} tanpa jawaban, {skipped} dibuang)")
+    if a.retrieval_only:
+        return
 
     # ---- Duplicates -----------------------------------------------------
     src = pick(content, a.n_dup, rng, 40, 300, need_heading=False)

@@ -227,6 +227,101 @@ def select(blocks: list[dict], page_id: str, heading: str, contains: str) -> lis
 
 
 # --------------------------------------------------------------------------- #
+# Chunker pembanding
+# --------------------------------------------------------------------------- #
+APP_CHUNK_MAX = 800
+APP_CHUNK_OVERLAP = 100
+
+
+def strip_html_like_app(html_text: str) -> str:
+    """Meniru `text_utils::strip_html` aplikasi (Rust): buang style/script, ubah makro Jira dan
+    link menjadi teks, hapus tag, decode entitas, rapikan spasi."""
+    s = re.sub(r"(?is)<style[\s\S]*?</style>", " ", html_text)
+    s = re.sub(r"(?is)<script[\s\S]*?</script>", " ", s)
+
+    def inner_text(x: str) -> str:
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", x)).strip()
+
+    def jira_macro(m):
+        inner = m.group(1)
+        keys = [inner_text(k) for k in re.findall(r"(?is)<ac:parameter\b[^>]*\bac:name\s*=\s*[\"']key[\"'][^>]*>([\s\S]*?)</ac:parameter>", inner)]
+        keys = [k for k in keys if k]
+        if keys:
+            return f"[Jira: {', '.join(keys)}]"
+        jql = re.search(r"(?is)<ac:parameter\b[^>]*\bac:name\s*=\s*[\"']jql[\"'][^>]*>([\s\S]*?)</ac:parameter>", inner)
+        return f"[Jira JQL: {inner_text(jql.group(1))}]" if jql and inner_text(jql.group(1)) else ""
+
+    s = re.sub(r"(?is)<ac:structured-macro\b[^>]*\bac:name\s*=\s*[\"']jira[\"'][^>]*>(.*?)</ac:structured-macro>", jira_macro, s)
+
+    def link(m):
+        href, text = m.group(1).strip(), inner_text(m.group(2))
+        return f"[link: {href}]" if not text else f"{text} [link: {href}]"
+
+    s = re.sub(r"(?is)<a\b[^>]*href\s*=\s*[\"']([^\"']+)[\"'][^>]*>([\s\S]*?)</a>", link, s)
+    s = re.sub(r"<[^>]+>", " ", s)
+    s = html.unescape(s)
+    return re.sub(r"\s+", " ", s.strip())
+
+
+def chunk_text_like_app(text: str, max_size: int = APP_CHUNK_MAX, overlap: int = APP_CHUNK_OVERLAP) -> list[str]:
+    """Meniru `rag::chunk_text` aplikasi: jendela karakter dengan batas kalimat dan overlap."""
+    cleaned = re.sub(r"\s+", " ", text.strip())
+    if len(cleaned) <= max_size:
+        return [cleaned] if len(cleaned) > 20 else []
+    chunks, start, total = [], 0, len(cleaned)
+    while start < total:
+        end = min(start + max_size, total)
+        if end < total:
+            rel = cleaned[start:end].rfind(". ")
+            if rel != -1 and rel > max_size * 3 // 10:
+                end = start + rel + 1
+        piece = cleaned[start:end].strip()
+        if len(piece) > 20:
+            chunks.append(piece)
+        if end >= total:
+            break
+        start = max(end - overlap, 0)
+    return chunks
+
+
+def window_blocks(pages: list[dict]) -> list[dict]:
+    """Pipeline lama aplikasi: ratakan halaman menjadi teks datar lalu potong per 800 karakter."""
+    out = []
+    for p in pages:
+        for ch in chunk_text_like_app(strip_html_like_app(p["storage"])):
+            out.append({"page_id": p["id"], "title": p["title"], "path": [], "kind": "window", "text": ch})
+    return out
+
+
+def merge_blocks(blocks: list[dict], budget: int) -> list[dict]:
+    """Gabungkan blok berurutan pada halaman dan heading yang sama sampai `budget` karakter.
+    Blok tunggal yang lebih panjang dari budget dipotong dengan jendela seperti aplikasi."""
+    out, cur = [], None
+    for b in blocks:
+        key = (b["page_id"], tuple(b["path"]))
+        if len(b["text"]) > budget:
+            if cur:
+                out.append(cur)
+                cur = None
+            for part in chunk_text_like_app(b["text"], budget, APP_CHUNK_OVERLAP):
+                out.append({**b, "kind": "split", "text": part})
+            continue
+        if cur and cur["key"] == key and len(cur["text"]) + 1 + len(b["text"]) <= budget:
+            cur["text"] += "\n" + b["text"]
+        else:
+            if cur:
+                out.append(cur)
+            cur = {**b, "key": key, "kind": "merged"}
+    if cur:
+        out.append(cur)
+    return [{k: v for k, v in b.items() if k != "key"} for b in out]
+
+
+def alnum(s: str) -> str:
+    return re.sub(r"[^0-9a-z]+", "", s.lower())
+
+
+# --------------------------------------------------------------------------- #
 # Embedding (Ollama lokal)
 # --------------------------------------------------------------------------- #
 class Embedder:
@@ -308,6 +403,10 @@ def eval_retrieval(emb: Embedder, chunks: list[dict], vecs: list[list[float]], r
     qvecs = emb.embed([r["query"] for r in rows], "query")
     details, hits = [], {1: 0, 3: 0, 5: 0}
     rr_sum, top_present, top_missing = 0.0, [], []
+    # Metrik tingkat kutipan: chunk dianggap benar jika memuat awal kutipan sumber. Netral terhadap
+    # cara pemotongan (blok, gabungan, atau jendela), tidak bergantung pada heading.
+    chunk_alnum = [alnum(c["text"]) for c in chunks]
+    p_hits, p_rr, p_n = {1: 0, 3: 0, 5: 0}, 0.0, 0
     for r, qv in zip(rows, qvecs):
         scored = sorted(((cos(qv, v), i) for i, v in enumerate(vecs)), reverse=True)[:max(k, 5)]
         rank = None
@@ -324,6 +423,18 @@ def eval_retrieval(emb: Embedder, chunks: list[dict], vecs: list[list[float]], r
                     hits[t] += 1
             rr_sum += 1.0 / rank if rank else 0.0
             top_present.append(scored[0][0])
+            key = alnum(r.get("review_source", ""))[:80]
+            if key:
+                p_n += 1
+                p_rank = None
+                for pos, (_, i) in enumerate(scored, 1):
+                    if chunks[i]["page_id"] == r["gold_page_id"] and key in chunk_alnum[i]:
+                        p_rank = pos
+                        break
+                for t in p_hits:
+                    if p_rank and p_rank <= t:
+                        p_hits[t] += 1
+                p_rr += 1.0 / p_rank if p_rank else 0.0
         else:
             top_missing.append(scored[0][0])
         details.append(
@@ -355,6 +466,11 @@ def eval_retrieval(emb: Embedder, chunks: list[dict], vecs: list[list[float]], r
         "recall_at_3": round(hits[3] / n, 3),
         "recall_at_5": round(hits[5] / n, 3),
         "mrr": round(rr_sum / n, 3),
+        "passage_cases": p_n,
+        "passage_recall_at_1": round(p_hits[1] / p_n, 3) if p_n else None,
+        "passage_recall_at_3": round(p_hits[3] / p_n, 3) if p_n else None,
+        "passage_recall_at_5": round(p_hits[5] / p_n, 3) if p_n else None,
+        "passage_mrr": round(p_rr / p_n, 3) if p_n else None,
         "top1_score_mean_when_answer_exists": round(sum(top_present) / len(top_present), 3) if top_present else None,
         "top1_score_mean_when_no_answer": round(sum(top_missing) / len(top_missing), 3) if top_missing else None,
         "suggested_min_similarity": best,
@@ -479,6 +595,12 @@ def main():
     ap.add_argument("--no-context-prefix", action="store_true", help="Jangan tambahkan judul/heading ke teks chunk")
     ap.add_argument("--top-k", type=int, default=5)
     ap.add_argument("--tag", default="", help="Akhiran nama berkas hasil, mis. _nocontext")
+    ap.add_argument("--chunker", choices=["structural", "merged", "window"], default="structural",
+                    help="structural: satu blok per chunk. merged: blok digabung per heading sampai --merge-chars. "
+                         "window: meniru pipeline lama aplikasi (teks datar, jendela 800 karakter)")
+    ap.add_argument("--merge-chars", type=int, default=800)
+    ap.add_argument("--retrieval-files", nargs="+", default=["retrieval_labels.csv"])
+    ap.add_argument("--only-retrieval", action="store_true", help="Lewati evaluasi klasifikasi dan duplikat")
     a = ap.parse_args()
 
     verify = False if a.insecure else (a.ca_bundle or True)
@@ -494,7 +616,7 @@ def main():
     labels = Path(a.labels_dir)
     extra = set()
     for fn, cols in (
-        ("retrieval_labels.csv", ["gold_page_id"]),
+        *[(rf, ["gold_page_id"]) for rf in a.retrieval_files],
         ("classification_labels.csv", ["page_id", "baseline_page_id"]),
         ("duplicate_labels.csv", ["page_id_a", "page_id_b"]),
     ):
@@ -508,10 +630,20 @@ def main():
     pages = fetch_all(conf, ids)
     blocks = [b for p in pages for b in parse_blocks(p)]
     print(f"{len(blocks)} blok teks dari {len(pages)} halaman.")
+    if a.chunker == "window":
+        blocks = window_blocks(pages)
+    elif a.chunker == "merged":
+        blocks = merge_blocks(blocks, a.merge_chars)
+    sizes = sorted(len(b["text"]) for b in blocks)
+    print(f"Chunker '{a.chunker}': {len(blocks)} chunk, median {sizes[len(sizes) // 2]} karakter, maks {sizes[-1]}.")
 
-    ret_rows = read_csv(labels / "retrieval_labels.csv")
-    cls_rows = read_csv(labels / "classification_labels.csv")
-    dup_rows = read_csv(labels / "duplicate_labels.csv")
+    ret_rows = []
+    for idx, rf in enumerate(a.retrieval_files):
+        for r in read_csv(labels / rf):
+            r["case_id"] = f"{idx}:{r.get('case_id', '')}"
+            ret_rows.append(r)
+    cls_rows = [] if a.only_retrieval else read_csv(labels / "classification_labels.csv")
+    dup_rows = [] if a.only_retrieval else read_csv(labels / "duplicate_labels.csv")
     OUT.mkdir(exist_ok=True)
 
     results = {}
@@ -522,7 +654,7 @@ def main():
         safe = re.sub(r"[^\w.-]+", "_", label)
         print(f"\n== Model: {label} ==")
         emb = Embedder(model, a.ollama, use_prefix)
-        res: dict = {"model": label, "prompt_prefix": use_prefix, "context_prefix": not a.no_context_prefix, "pages": len(pages), "chunks": len(blocks)}
+        res: dict = {"model": label, "chunker": a.chunker, "prompt_prefix": use_prefix, "context_prefix": not a.no_context_prefix, "pages": len(pages), "chunks": len(blocks), "chunk_median_chars": sizes[len(sizes) // 2]}
         texts = [embed_text(b, not a.no_context_prefix) for b in blocks]
         t0 = time.time()
         vecs = emb.embed(texts, "doc")
@@ -543,12 +675,13 @@ def main():
 
     # Ringkasan pembanding
     lines = ["# Ringkasan evaluasi embedding", "", "Hanya angka dan ID. Tidak ada isi dokumen.", ""]
-    lines += ["| Model | Dim | Chunk | Recall@1 | Recall@3 | Recall@5 | MRR | Klasifikasi acc | Duplikat F1 | ms/chunk |", "|---|---|---|---|---|---|---|---|---|---|"]
+    lines += ["| Model | Chunker | Dim | Chunk | Recall@1 | Recall@3 | Recall@5 | MRR | Kutipan R@1 | Kutipan R@3 | Kutipan R@5 | Kutipan MRR | Klasifikasi acc | Duplikat F1 | ms/chunk |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for m, r in results.items():
         rt, cl, du = r.get("retrieval", {}), r.get("classification", {}), r.get("duplicates", {})
         lines.append(
-            f"| {m} | {r['embedding_dim']} | {r['chunks']} | {rt.get('recall_at_1','-')} | {rt.get('recall_at_3','-')} | "
-            f"{rt.get('recall_at_5','-')} | {rt.get('mrr','-')} | {cl.get('accuracy','-')} | {du.get('f1','-')} | "
+            f"| {m} | {r['chunker']} | {r['embedding_dim']} | {r['chunks']} | {rt.get('recall_at_1','-')} | {rt.get('recall_at_3','-')} | "
+            f"{rt.get('recall_at_5','-')} | {rt.get('mrr','-')} | {rt.get('passage_recall_at_1','-')} | {rt.get('passage_recall_at_3','-')} | "
+            f"{rt.get('passage_recall_at_5','-')} | {rt.get('passage_mrr','-')} | {cl.get('accuracy','-')} | {du.get('f1','-')} | "
             f"{r.get('index_ms_per_chunk_this_run','-')} |"
         )
     (OUT / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
