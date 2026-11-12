@@ -40,3 +40,5 @@ pub mod qa_store;
 pub mod qa_inputs;
 #[cfg(test)]
 mod value_replacement_tests;
+#[cfg(test)]
+mod generate_eval_tests;
