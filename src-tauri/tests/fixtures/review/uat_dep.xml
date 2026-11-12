@@ -1,0 +1,294 @@
+<ac:layout><ac:layout-section ac:type="three_equal"><ac:layout-cell><p><strong>DEP</strong></p></ac:layout-cell><ac:layout-cell><p style="text-align: center;"><strong>DEPLOYMENT (DEP)</strong></p></ac:layout-cell><ac:layout-cell><p><br /></p></ac:layout-cell></ac:layout-section><ac:layout-section ac:type="three_equal"><ac:layout-cell><p><strong>No. DEP :<span> </span></strong>DEP-QCM-0626-CCEDUR</p></ac:layout-cell><ac:layout-cell><p><strong>Tanggal DEP :</strong> <time datetime="2026-06-11" /> </p></ac:layout-cell><ac:layout-cell><p><strong>Nama Proyek : </strong>Enhancement Dashboard URL Referral</p></ac:layout-cell></ac:layout-section><ac:layout-section ac:type="three_equal"><ac:layout-cell><p><strong>No. MIG : </strong><span style="color:var(--ds-text,#172b4d);">MIG-APP-0426-CCEDUR</span></p></ac:layout-cell><ac:layout-cell><p><strong>Tanggal MIG :<span> <time datetime="2026-04-06" /> </span></strong></p></ac:layout-cell><ac:layout-cell><p><strong>Versi Dokumen : </strong>1.0</p></ac:layout-cell></ac:layout-section><ac:layout-section ac:type="single"><ac:layout-cell><p><strong>Aplikasi dan Modul : </strong><span style="color:var(--ds-text,#172b4d);">Portal BRICC / LOS</span></p></ac:layout-cell></ac:layout-section><ac:layout-section ac:type="single"><ac:layout-cell><h2 class="auto-cursor-target"><strong>FIREWALL</strong></h2><table class="relative-table wrapped" style="width: 45.0496%;"><colgroup class=""><col class="" style="width: 23.0218%;" /><col class="" style="width: 20.4839%;" /><col class="" style="width: 30.0715%;" /><col class="" style="width: 14.5401%;" /><col class="" style="width: 11.8964%;" /></colgroup><tbody class=""><tr class=""><th style="text-align: left;vertical-align: top;">IP SOURCE</th><th style="text-align: left;vertical-align: top;">SERVICE NAME</th><th style="text-align: left;vertical-align: top;">IP DESTINATION</th><th style="text-align: left;vertical-align: top;"><span style="color:var(--ds-text,#172b4d);">PORT</span> </th><th><span style="color:var(--ds-text,#172b4d);">STATUS</span></th></tr><tr class=""><td>F5 (<a href="http://portalcc.example.test">portalcc.example.test</a>)</td><td>Web Server</td><td><p><span style="color:var(--ds-text,#172b4d);">10.0.0.1</span></p></td><td><p>80</p></td><td><ac:task-list>
+<ac:task>
+<ac:task-id>22</ac:task-id>
+<ac:task-uuid>6aea7eb2-cbe3-4d62-b732-c9c9135f22ab</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span> </span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr class=""><td>F5 (<a href="http://api-portalcc.example.test">api-portalcc.example.test</a>)</td><td>Web Server</td><td><p><span style="color:var(--ds-text,#172b4d);">10.0.0.2</span></p></td><td><p>80</p></td><td><ac:task-list>
+<ac:task>
+<ac:task-id>23</ac:task-id>
+<ac:task-uuid>a13b012c-f05b-4b49-8f58-1a16922f4d16</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span> </span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr class=""><td><span style="color:var(--ds-text,#172b4d);">10.0.0.1</span></td><td>Web Server</td><td><p><span style="color:var(--ds-text,#172b4d);">10.0.0.3</span></p></td><td><p>80</p></td><td><ac:task-list>
+<ac:task>
+<ac:task-id>24</ac:task-id>
+<ac:task-uuid>9c2ec8de-c87d-4a13-9904-3d8d445e963d</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span> </span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr class=""><td>10.0.0.3</td><td>API AUTH</td><td><p>10.0.0.2</p></td><td><p>8989</p></td><td><ac:task-list>
+<ac:task>
+<ac:task-id>25</ac:task-id>
+<ac:task-uuid>7085dc3f-dcff-4842-ab71-44ba90a0d0a1</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span> </span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr class=""><td>10.0.0.3</td><td>API AUTH</td><td><p><a href="http://api-portalcc.example.test">api-portalcc.example.test</a></p></td><td><p>443</p></td><td><ac:task-list>
+<ac:task>
+<ac:task-id>26</ac:task-id>
+<ac:task-uuid>fa3c39c3-c921-49e5-ae29-ca1e6e33ae6b</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span> </span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr class=""><td><span style="color:var(--ds-text,#172b4d);">10.0.0.1</span></td><td>API_LOSv2</td><td><p>10.0.0.2</p></td><td><p>7340</p></td><td><ac:task-list>
+<ac:task>
+<ac:task-id>27</ac:task-id>
+<ac:task-uuid>9f416f3b-77e2-4a44-a49c-821941b83b26</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span> </span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr class=""><td><span style="color:var(--ds-text,#172b4d);">10.0.0.1</span></td><td>API_LOSv2</td><td><p><a href="http://api-portalcc.example.test">api-portalcc.example.test</a></p></td><td><p>443</p></td><td><ac:task-list>
+<ac:task>
+<ac:task-id>28</ac:task-id>
+<ac:task-uuid>26ebc805-1b1b-4452-a886-bc71f1bfb4d8</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span> </span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr class=""><td><span style="color:var(--ds-text,#172b4d);">10.0.0.2</span></td><td>API_LOSBRICC</td><td><p>10.0.0.4</p></td><td><p>8001</p></td><td><ac:task-list>
+<ac:task>
+<ac:task-id>29</ac:task-id>
+<ac:task-uuid>8a6f60ec-ddd5-47f2-ab35-4d1e0cf142e0</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span> </span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr class=""><td><span style="color:var(--ds-text,#172b4d);">10.0.0.2</span></td><td>DB user_management</td><td><p>10.0.0.5</p></td><td><p>3306</p></td><td><ac:task-list>
+<ac:task>
+<ac:task-id>30</ac:task-id>
+<ac:task-uuid>2f1e8d99-b805-4e27-9372-a35ef0a72b8b</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span> </span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr class=""><td><span style="color:var(--ds-text,#172b4d);">10.0.0.2</span></td><td>REDIS</td><td><p>10.0.0.6</p></td><td><p>6379</p></td><td><ac:task-list>
+<ac:task>
+<ac:task-id>31</ac:task-id>
+<ac:task-uuid>b65b55fa-53e5-459d-b5ec-7dd1dace581d</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span> </span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr class=""><td><span style="color:var(--ds-text,#172b4d);">10.0.0.2</span></td><td>DB autolos</td><td><p>10.0.0.7</p></td><td><p>3306</p></td><td><ac:task-list>
+<ac:task>
+<ac:task-id>32</ac:task-id>
+<ac:task-uuid>ac1787ec-978b-4170-83c7-21270b529948</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span> </span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr class=""><td><span style="color:var(--ds-text,#172b4d);">10.0.0.2</span></td><td>API Microsite</td><td><p><a href="https://api.privateopen.example.test">https://api.privateopen.example.test</a></p></td><td><p>443</p></td><td><ac:task-list>
+<ac:task>
+<ac:task-id>33</ac:task-id>
+<ac:task-uuid>105a0101-6b26-432b-b59a-001e8fa04561</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span> </span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr class=""><td><p>10.0.0.2<br /><span style="color:var(--ds-text,#172b4d);">10.0.0.1</span><br />10.0.0.4</p></td><td style="text-align: left;vertical-align: baseline;" colspan="3"><p style="text-align: left;"><code class="bash comments" style="text-align: left;"><strong style="text-align: left;">PRODUCTION</strong><br />#KONEKSI UNTUK INSTALL NODEJS</code><br /><code class="bash plain" style="text-align: left;">curl -I -x <a href="http://proxy-rgn-prod.bri.co">proxy-rgn-prod.bri.co</a>.</code><code class="bash functions" style="text-align: left;">id</code><code class="bash plain" style="text-align: left;">:1707 https:</code><code class="bash plain" style="text-align: left;">//nodejs</code><code class="bash plain" style="text-align: left;">.org</code><code class="bash plain" style="text-align: left;">/dist/</code></p></td><td style="text-align: left;vertical-align: baseline;"><ac:task-list>
+<ac:task>
+<ac:task-id>34</ac:task-id>
+<ac:task-uuid>1ff4945c-4bbc-4013-916d-9ecbaba27957</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span> </span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>35</ac:task-id>
+<ac:task-uuid>1231b5ba-d1a5-4bfa-953a-8d6c30560c14</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span> </span> </ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>36</ac:task-id>
+<ac:task-uuid>248802f1-6be0-46c1-9181-afbaef0f8a7c</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span> </span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr class=""><td><p>10.0.0.2<br /><span style="color:var(--ds-text,#172b4d);">10.0.0.1</span><br />10.0.0.4</p></td><td style="text-align: left;vertical-align: baseline;" colspan="3"><p style="text-align: left;"><strong style="text-align: left;"><code class="bash comments" style="text-align: left;">#KONEKSI UNTUK INSTALL PACKAGE(NPM)</code><br /><code class="bash plain" style="text-align: left;">curl -I -x <a href="http://proxy-rgn-prod.bri.co">proxy-rgn-prod.bri.co</a>.</code><code class="bash functions" style="text-align: left;">id</code><code class="bash plain" style="text-align: left;">:1707 https:</code><code class="bash plain" style="text-align: left;">//registry</code><code class="bash plain" style="text-align: left;">.<a href="http://npmjs.org">npmjs.org</a></code></strong></p></td><td style="text-align: left;vertical-align: baseline;"><ac:task-list>
+<ac:task>
+<ac:task-id>37</ac:task-id>
+<ac:task-uuid>388957f0-d0bd-4304-a1eb-663fe994e4b0</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span> </span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>38</ac:task-id>
+<ac:task-uuid>252fde5e-be7a-426a-8f6d-dd2f15da3a29</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span> </span> </ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>39</ac:task-id>
+<ac:task-uuid>1333e45d-db7d-4de9-b4b9-38e42f4b3767</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span> </span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr></tbody></table><h2 class="auto-cursor-target"><strong>REPOSITORY (Mandatory)</strong></h2><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="5ae17024-bfac-4688-9bcf-1f7419351f47"><ac:parameter ac:name="title">Repository</ac:parameter><ac:rich-text-body><table class="relative-table wrapped" style="width: 2661.0px;"><colgroup><col style="width: 42.0px;" /><col style="width: 102.0px;" /><col style="width: 823.0px;" /><col style="width: 781.0px;" /><col style="width: 781.0px;" /><col style="width: 571.0px;" /></colgroup><tbody><tr><th style="text-align: center;vertical-align: top;">No</th><th style="text-align: center;vertical-align: top;">Nama Repository</th><th style="text-align: center;vertical-align: top;">Link Repository</th><th class="highlight-#f4f5f7" style="text-align: center;vertical-align: top;" title="Background color : Light grey 100%" data-highlight-colour="#f4f5f7">Capture Bitbucket</th><th class="highlight-#f4f5f7" style="text-align: center;vertical-align: top;" title="Background color : Light grey 100%" data-highlight-colour="#f4f5f7">Capture Input Catalogue Source Code di Spreedshet</th><th class="highlight-#f4f5f7" style="text-align: center;vertical-align: top;" title="Background color : Light grey 100%" data-highlight-colour="#f4f5f7">Note</th></tr><tr><td style="text-align: left;vertical-align: top;"><p style="text-align: center;" title=""><strong>1<br /></strong></p></td><td style="text-align: center;vertical-align: top;"><p title="">API LOS V2</p></td><td style="text-align: left;vertical-align: top;"><p><a href="https://bitbucket.example.test/scm/appor/api_losv2.git">https://bitbucket.example.test/scm/appor/api_losv2.git</a></p><p><br /></p><p>Branch: feature/es-module</p></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><p><ac:image ac:height="250"><ri:attachment ri:filename="image-2026-3-3_9-38-9.png" /></ac:image></p></div></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="18807e6a-fe27-4637-b76b-809426c3a598"><ac:parameter ac:name="title">Spreadsheet</ac:parameter><ac:rich-text-body><p><ac:image ac:height="24"><ri:attachment ri:filename="image-2026-4-28_14-24-37.png" /></ac:image></p></ac:rich-text-body></ac:structured-macro><p><br /></p></div></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><p style="text-align: center;">-</p></div></td></tr><tr><td style="text-align: left;vertical-align: top;"><p style="text-align: center;" title=""><strong>2</strong></p></td><td style="text-align: center;vertical-align: top;"><p title="">API LOS BRICC</p></td><td style="text-align: left;vertical-align: top;"><p><a href="https://bitbucket.example.test/scm/los/api_losbricc.git">https://bitbucket.example.test/scm/los/api_losbricc.git</a></p><p><br /></p><p>Branch: feature/url-referral</p></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><p><ac:image ac:height="250"><ri:attachment ri:filename="image-2026-3-3_10-9-33.png" /></ac:image></p></div></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="3f07d7e8-8437-4212-b22b-485ae06c29d3"><ac:parameter ac:name="title">Spreadsheet</ac:parameter><ac:rich-text-body><p><ac:image ac:height="56"><ri:attachment ri:filename="image-2026-4-28_14-26-17.png" /></ac:image></p></ac:rich-text-body></ac:structured-macro><p><br /></p></div></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><p style="text-align: center;">-</p></div></td></tr><tr><td style="text-align: left;vertical-align: top;"><p style="text-align: center;" title=""><strong>3</strong></p></td><td style="text-align: center;vertical-align: top;"><p title="">Portal KKD LOS V2</p></td><td style="text-align: left;vertical-align: top;"><p><a href="https://bitbucket.example.test/scm/pbcc/portal-kkd---los-v2.git">https://bitbucket.example.test/scm/pbcc/portal-kkd---los-v2.git</a></p><p><br /></p><p>Branch: feature/reengineering</p></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><p><ac:image ac:height="250"><ri:attachment ri:filename="image-2026-3-3_9-41-20.png" /></ac:image></p></div></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="fe2b85d9-9628-4e6c-b72f-f07877544e50"><ac:parameter ac:name="title">Spreadsheet</ac:parameter><ac:rich-text-body><p><ac:image ac:height="24"><ri:attachment ri:filename="image-2026-4-28_14-24-51.png" /></ac:image></p></ac:rich-text-body></ac:structured-macro><p><br /></p></div></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><p style="text-align: center;">-</p></div></td></tr><tr><td style="text-align: left;vertical-align: top;"><p style="text-align: center;" title=""><strong>4</strong></p></td><td style="text-align: center;vertical-align: top;"><p title="">API AUTH</p></td><td style="text-align: left;vertical-align: top;"><p><a href="https://bitbucket.example.test/scm/appor/api_auth.git">https://bitbucket.example.test/scm/appor/api_auth.git</a></p><p><br /></p><p>Branch: feature/url-referral</p></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><p><ac:image ac:height="250"><ri:attachment ri:filename="image-2026-5-11_11-20-38.png" /></ac:image></p></div></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><p><br /></p><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="b43f50d6-8c57-4041-ae62-b428e720da2f"><ac:parameter ac:name="title">Spreadsheet</ac:parameter><ac:rich-text-body><p><ac:image ac:height="23"><ri:attachment ri:filename="image-2026-5-11_11-20-5.png" /></ac:image></p></ac:rich-text-body></ac:structured-macro></div></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><p style="text-align: center;">-</p></div></td></tr><tr><td style="text-align: left;vertical-align: top;"><p style="text-align: center;" title=""><strong>5</strong></p></td><td style="text-align: center;vertical-align: top;"><p title=""><span style="color:var(--ds-text,#172b4d);">Worker Activity Log Portal BRICC</span></p></td><td style="text-align: left;vertical-align: top;"><p><a href="https://bitbucket.example.test/scm/appor/worker-activity-log-portal-bricc.git">https://bitbucket.example.test/scm/appor/worker-activity-log-portal-bricc.git</a></p><p><br /></p><p>Branch: feature/update-bullmq</p></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><p><ac:image ac:height="250"><ri:attachment ri:filename="image-2026-5-11_14-41-22.png" /></ac:image></p></div></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="b54dfc2d-e4da-4cc2-a80e-c7fd21a295c3"><ac:parameter ac:name="title">Spreadsheet</ac:parameter><ac:rich-text-body><p><ac:image ac:height="27"><ri:attachment ri:filename="image-2026-5-11_14-47-24.png" /></ac:image></p></ac:rich-text-body></ac:structured-macro><p><br /></p></div></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><p style="text-align: center;">-</p></div></td></tr><tr><td style="text-align: left;vertical-align: top;"><p style="text-align: center;" title=""><strong>6</strong></p></td><td style="text-align: center;vertical-align: top;"><p title=""><span style="color:var(--ds-text,#172b4d);">LOS Automasi Engine</span></p></td><td style="text-align: left;vertical-align: top;"><p><a href="https://bitbucket.example.test/scm/los/los_automasi_engine.git">https://bitbucket.example.test/scm/los/los_automasi_engine.git</a></p><p><br /></p><p>Branch: feature/url-referral</p></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><p><ac:image ac:height="250"><ri:attachment ri:filename="image-2026-5-11_14-48-56.png" /></ac:image></p></div></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="c0f1a9d4-b71e-450f-a14c-8afbf3f518c9"><ac:parameter ac:name="title">Spreadsheet</ac:parameter><ac:rich-text-body><p><ac:image ac:height="25"><ri:attachment ri:filename="image-2026-5-11_14-49-43.png" /></ac:image></p></ac:rich-text-body></ac:structured-macro><p><br /></p></div></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><p style="text-align: center;">-</p></div></td></tr><tr><td style="text-align: left;vertical-align: top;"><p style="text-align: center;" title=""><strong>7</strong></p></td><td style="text-align: center;vertical-align: top;"><p title=""><span style="color:var(--ds-text,#172b4d);">Portal BRICC</span></p></td><td style="text-align: left;vertical-align: top;"><p><a class="external-link" href="https://bitbucket.example.test/scm/pbcc/portal.git" rel="nofollow">https://bitbucket.example.test/scm/pbcc/portal.git</a></p><p><br /></p><p>Branch: feature/url-referral</p></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><p><span class="confluence-embedded-file-wrapper confluence-embedded-manual-size"><ac:image ac:height="250"><ri:attachment ri:filename="image-2026-7-24_15-46-58.png" /></ac:image></span></p></div></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="6a312a9d-bdac-4839-92f9-909beea1171e"><ac:parameter ac:name="title">Spreadsheet</ac:parameter><ac:rich-text-body><p><span class="confluence-embedded-file-wrapper confluence-embedded-manual-size"><ac:image ac:height="13"><ri:attachment ri:filename="image-2026-7-24_15-50-45.png" /></ac:image></span></p></ac:rich-text-body></ac:structured-macro></div></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper" title=""><p style="text-align: center;"><br /></p></div></td></tr></tbody></table><p><em><strong>Note: Tabel Repository diisi daftar Repository Aplikasi yang di commit ke dalam bitbucket.</strong></em></p><p><em><strong>Link Catalog Source Code: <a href="https://bbri.id/Catalogue_Source_Code">https://bbri.id/Catalogue_Source_Code</a></strong></em></p><p><br /></p><p><br /></p><table class="wrapped"><colgroup><col /><col /></colgroup><tbody><tr><th scope="col">Note:</th><th scope="col">Repository digunakan Untuk ke Environment Production</th></tr></tbody></table><p><br /></p></ac:rich-text-body></ac:structured-macro><h2><strong>DATABASE</strong></h2><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="46b74a28-9501-46aa-94fa-6b967a7a1958"><ac:parameter ac:name="title">Database</ac:parameter><ac:rich-text-body><table class="relative-table wrapped" style="width: 94.0289%;"><colgroup><col style="width: 3.90046%;" /><col style="width: 73.1497%;" /><col style="width: 12.085%;" /><col style="width: 10.8701%;" /></colgroup><tbody><tr><th>No</th><th>Query</th><th>Server</th><th>Database</th></tr><tr><td>1</td><td><div class="content-wrapper"><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="b529e145-09c0-4907-aa86-fddbdd305502"><ac:parameter ac:name="title">Indexing</ac:parameter><ac:rich-text-body><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="1d82f4de-729d-43ab-b392-2cd7f932d0b3"><ac:parameter ac:name="language">sql</ac:parameter><ac:plain-text-body><![CDATA[CREATE NONCLUSTERED INDEX IX_RFAPPTYPE_ACTIVE
+ON RFAPPTYPE (ACTIVE)
+INCLUDE (APPTYPEID, APPTYPEDESC);
+GO
+
+CREATE NONCLUSTERED INDEX IX_RFCHANNEL_ACTIVE
+ON RFCHANNEL (ACTIVE)
+INCLUDE (CH_CODE, CH_DESC);
+GO]]></ac:plain-text-body></ac:structured-macro></ac:rich-text-body></ac:structured-macro></div></td><td>10.0.0.8</td><td>LOSBRICC</td></tr><tr><td>2</td><td><div class="content-wrapper"><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="eadac31d-08f8-4d07-ab0b-31608e704561"><ac:parameter ac:name="title">Indexing</ac:parameter><ac:rich-text-body><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="fd8aa49e-90df-47a8-82a1-9d3b43dcef32"><ac:parameter ac:name="language">sql</ac:parameter><ac:plain-text-body><![CDATA[ALTER TABLE user_session
+MODIFY COLUMN us_session_id VARCHAR(255) NOT NULL;
+
+CREATE INDEX idx_user_session_userid_sessionid
+ON user_session (us_user_id, us_session_id);
+
+CREATE INDEX idx_app_los_user_name
+ON app_los (los_user_name, los_access_id);
+
+CREATE INDEX idx_app_los_level_user_access_id
+ON app_los_level_user (los_access_id);]]></ac:plain-text-body></ac:structured-macro></ac:rich-text-body></ac:structured-macro></div></td><td>10.0.0.5</td><td>user_management</td></tr><tr><td>3</td><td><div class="content-wrapper"><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="1242faf9-9dac-4c39-9c25-ee57b09ec279"><ac:parameter ac:name="title">Migration</ac:parameter><ac:rich-text-body><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="812226e3-e62f-4bfb-9827-1f72e6c2bccc"><ac:parameter ac:name="language">sql</ac:parameter><ac:parameter ac:name="title">app_los_level_user | Add Column</ac:parameter><ac:plain-text-body><![CDATA[ALTER TABLE app_los_level_user
+ADD COLUMN los_url_referral_maker INT NOT NULL DEFAULT 0,
+ADD COLUMN los_url_referral_signer INT NOT NULL DEFAULT 0;]]></ac:plain-text-body></ac:structured-macro><p><br /></p><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="f11cb283-9622-4b0a-95dd-d22bdf493515"><ac:parameter ac:name="language">sql</ac:parameter><ac:parameter ac:name="title">app_los_level_user | Insert Signer</ac:parameter><ac:plain-text-body><![CDATA[INSERT INTO app_los_level_user
+(
+    los_group_name,
+    los_group_desc,
+    los_url_referral_signer
+)
+VALUES
+(
+    'URL Referral Signer',
+    '',
+    1
+);]]></ac:plain-text-body></ac:structured-macro><p><br /></p><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="c0881d81-bb4f-47df-a64f-7f13c8c011cb"><ac:parameter ac:name="language">sql</ac:parameter><ac:parameter ac:name="title">app_los_level_user | Insert Maker</ac:parameter><ac:plain-text-body><![CDATA[INSERT INTO app_los_level_user
+(
+    los_group_name,
+    los_group_desc,
+    los_url_referral_maker
+)
+VALUES
+(
+    'URL Referral Maker',
+    '',
+    1
+);]]></ac:plain-text-body></ac:structured-macro><p><br /></p><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="c2f0ba33-5580-4323-bb4b-d0df976443ad"><ac:parameter ac:name="language">sql</ac:parameter><ac:parameter ac:name="title">losv2 redirect</ac:parameter><ac:plain-text-body><![CDATA[UPDATE application_list SET app_web_url = 'https://portalcc.example.test/app-los/redirect/' WHERE app_code = 'LOS';]]></ac:plain-text-body></ac:structured-macro><p><br /></p></ac:rich-text-body></ac:structured-macro><p><br /></p></div></td><td>10.0.0.5</td><td>user_management</td></tr><tr><td>4</td><td><div class="content-wrapper"><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="1adbf73c-031e-4565-8720-3ec11de7e82f"><ac:parameter ac:name="title">Migration</ac:parameter><ac:rich-text-body><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="829c0eac-e941-4e6b-8766-ac67b80b6d1d"><ac:parameter ac:name="language">sql</ac:parameter><ac:parameter ac:name="title">Create Table</ac:parameter><ac:plain-text-body><![CDATA[CREATE TABLE `microsite_referral` (
+	`url` VARCHAR(100) NOT NULL COLLATE 'latin1_swedish_ci',
+	`referral_name` VARCHAR(100) NOT NULL COLLATE 'latin1_swedish_ci',
+	`microsite_id` VARCHAR(100) NOT NULL COLLATE 'latin1_swedish_ci',
+	`branch_code` VARCHAR(10) NOT NULL COLLATE 'latin1_swedish_ci',
+	`promotion_code` VARCHAR(20) NOT NULL COLLATE 'latin1_swedish_ci',
+	`event_code` VARCHAR(10) NOT NULL COLLATE 'latin1_swedish_ci',
+	`salesid` VARCHAR(10) NULL DEFAULT NULL COLLATE 'latin1_swedish_ci',
+	`card_type` VARCHAR(50) NULL DEFAULT NULL COLLATE 'latin1_swedish_ci',
+	`start_date` TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+	`expired_date` TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+	`status` ENUM('ACTIVE','INACTIVE') NOT NULL DEFAULT 'ACTIVE' COLLATE 'latin1_swedish_ci',
+	`created_at` TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+	`updated_at` TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP) ON UPDATE CURRENT_TIMESTAMP,
+	PRIMARY KEY (`url`) USING BTREE,
+	FULLTEXT INDEX `url` (`url`, `referral_name`)
+)
+COLLATE='latin1_swedish_ci'
+ENGINE=InnoDB
+;]]></ac:plain-text-body></ac:structured-macro></ac:rich-text-body></ac:structured-macro></div></td><td>10.0.0.7</td><td>db_autolos</td></tr><tr><td>5</td><td><div class="content-wrapper"><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="b5c95cfd-9465-4d56-9e4b-bbf76b80c31e"><ac:parameter ac:name="title">Migration</ac:parameter><ac:rich-text-body><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="ff449460-6603-4088-b2ee-b011e6e8d46e"><ac:parameter ac:name="language">sql</ac:parameter><ac:parameter ac:name="title">Create Table</ac:parameter><ac:plain-text-body><![CDATA[CREATE TABLE `microsite_referral_workflow` (
+	`id` BIGINT NOT NULL AUTO_INCREMENT,
+	`url` VARCHAR(100) NOT NULL COLLATE 'latin1_swedish_ci',
+	`referral_name` VARCHAR(100) NOT NULL COLLATE 'latin1_swedish_ci',
+	`microsite_id` VARCHAR(100) NULL DEFAULT NULL COLLATE 'latin1_swedish_ci',
+	`branch_code` VARCHAR(10) NOT NULL COLLATE 'latin1_swedish_ci',
+	`promotion_code` VARCHAR(20) NOT NULL COLLATE 'latin1_swedish_ci',
+	`event_code` VARCHAR(10) NOT NULL COLLATE 'latin1_swedish_ci',
+	`salesid` VARCHAR(10) NULL DEFAULT NULL COLLATE 'latin1_swedish_ci',
+	`card_type` VARCHAR(50) NULL DEFAULT NULL COLLATE 'latin1_swedish_ci',
+	`start_date` TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+	`expired_date` TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+	`action_type` ENUM('CREATE','UPDATE') NOT NULL COLLATE 'latin1_swedish_ci',
+	`desired_status` ENUM('ACTIVE','INACTIVE') NOT NULL COLLATE 'latin1_swedish_ci',
+	`status` ENUM('DRAFT','SUBMITTED','APPROVED','REJECTED') NOT NULL COLLATE 'latin1_swedish_ci',
+	`remark` VARCHAR(100) NULL DEFAULT NULL COLLATE 'latin1_swedish_ci',
+	`created_at` TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP),
+	`created_by` VARCHAR(50) NOT NULL COLLATE 'latin1_swedish_ci',
+	`decision_by` VARCHAR(50) NULL DEFAULT NULL COLLATE 'latin1_swedish_ci',
+	`decision_at` TIMESTAMP NULL DEFAULT NULL,
+	`updated_at` TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP) ON UPDATE CURRENT_TIMESTAMP,
+	`active_url` VARCHAR(100) AS ((case when (`status` in (_latin1'DRAFT',_latin1'SUBMITTED')) then `url` else NULL end)) stored,
+	PRIMARY KEY (`id`) USING BTREE,
+	UNIQUE INDEX `active_url` (`active_url`) USING BTREE,
+	FULLTEXT INDEX `url` (`url`, `referral_name`)
+)
+COLLATE='latin1_swedish_ci'
+ENGINE=InnoDB
+;]]></ac:plain-text-body></ac:structured-macro></ac:rich-text-body></ac:structured-macro></div></td><td>10.0.0.7</td><td>db_autolos</td></tr><tr><td>6</td><td><div class="content-wrapper"><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="70f2eaa8-7995-4ab1-97f9-8acea6868fdc"><ac:parameter ac:name="title">Update autolos list</ac:parameter><ac:rich-text-body><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="57548a69-df0a-4e60-bba9-10f8a7b4a0d5"><ac:parameter ac:name="language">sql</ac:parameter><ac:plain-text-body><![CDATA[UPDATE autolos_list SET STATUS = 'P' WHERE STATUS = 'G0'
+UPDATE autolos_list SET STATUS = 'A' WHERE STATUS = 'G1'
+UPDATE autolos_list SET STATUS = 'R' WHERE STATUS = 'G2'
+UPDATE autolos_list SET STATUS = 'I' WHERE STATUS = 'GX']]></ac:plain-text-body></ac:structured-macro><p><br /></p></ac:rich-text-body></ac:structured-macro></div></td><td>10.0.0.7</td><td>db_autolos</td></tr><tr><td>7</td><td><div class="content-wrapper"><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="c9039512-2cbf-492e-8e69-a2634ae67f1b"><ac:parameter ac:name="title">Update channel</ac:parameter><ac:rich-text-body><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="7184ac6c-ab0d-4d6d-8dd9-438e4430379f"><ac:parameter ac:name="language">sql</ac:parameter><ac:plain-text-body><![CDATA[UPDATE config_los SET VALUE = '{"channel": ["default", "brispot", "briwebcc", "brispotbundling", "vccbrimo", "portal"]}' WHERE channel = 'losbricc' AND label = 'channel';]]></ac:plain-text-body></ac:structured-macro><p><br /></p></ac:rich-text-body></ac:structured-macro></div></td><td>10.0.0.7</td><td>db_autolos</td></tr><tr><td>8</td><td><div class="content-wrapper"><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="95070fd6-7ece-45a1-808f-29870a16f6d8"><ac:parameter ac:name="title">Update autolos list</ac:parameter><ac:rich-text-body><ol><li data-uuid="015c639b-fa65-4748-82d8-e0941e585ac9">Cek nilai sebelum dan expected setelah update</li></ol><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="4513c771-b755-4f99-b054-689b03f3f16d"><ac:parameter ac:name="language">sql</ac:parameter><ac:plain-text-body><![CDATA[SELECT id, name, cust_type AS old_cust_type, REPLACE(REPLACE(cust_type, '''', ''), ',', ';') AS new_cust_type, app_type AS old_app_type, REPLACE(REPLACE(app_type, '''', ''), ',', ';') AS new_app_type, program AS old_program, REPLACE(REPLACE(program, '''', ''), ',', ';') AS new_program, channel AS old_channel, REPLACE(REPLACE(channel, '''', ''), ',', ';') AS new_channel FROM autolos_list;]]></ac:plain-text-body></ac:structured-macro><p><br /></p><p><span>2. Jalankan update menggunakan transaction</span></p><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="b4dc0bff-50a2-4bc2-93fb-54eee4fe3743"><ac:parameter ac:name="language">sql</ac:parameter><ac:plain-text-body><![CDATA[START TRANSACTION; UPDATE autolos_list SET cust_type = REPLACE(REPLACE(cust_type, '''', ''), ',', ';'), app_type = REPLACE(REPLACE(app_type, '''', ''), ',', ';'), program = REPLACE(REPLACE(program, '''', ''), ',', ';'), channel = REPLACE(REPLACE(channel, '''', ''), ',', ';');]]></ac:plain-text-body></ac:structured-macro><p><br /></p><p><span>3. Periksa kembali jika sudah sesuai</span></p><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="56a50418-7ebc-473f-b9a1-407f7a461c26"><ac:parameter ac:name="language">sql</ac:parameter><ac:plain-text-body><![CDATA[SELECT id, cust_type, app_type, program, channel FROM autolos_list;]]></ac:plain-text-body></ac:structured-macro><p><br /></p><p>4.Commit transaction jika sudah sesuai</p><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="28c25f10-2137-4b36-ba23-0bf82eaf0c97"><ac:parameter ac:name="language">sql</ac:parameter><ac:plain-text-body><![CDATA[COMMIT;]]></ac:plain-text-body></ac:structured-macro><p><br /></p><p><br /></p><p><br /></p></ac:rich-text-body></ac:structured-macro></div></td><td>10.0.0.7</td><td>db_autolos</td></tr></tbody></table></ac:rich-text-body></ac:structured-macro><p><br /></p><h2><strong>NGINX</strong></h2><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="a6f062ae-5863-49fd-9c4f-ebcdb6ba432e"><ac:parameter ac:name="title">Nginx</ac:parameter><ac:rich-text-body><table class="wrapped"><colgroup><col /><col /><col /><col /></colgroup><tbody><tr><th scope="col">No</th><th scope="col">Script</th><th scope="col">Server</th><th scope="col">Keterangan</th></tr><tr><td>1</td><td><div class="content-wrapper"><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="5960c8b9-2a92-4fa5-8598-f5cca83f4389"><ac:parameter ac:name="language">nginx</ac:parameter><ac:plain-text-body><![CDATA[server {
+    listen 80;
+    server_name api-portalcc.example.test;
+
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Host $host;
+
+    location /app-los/ {
+        rewrite ^/app-los(/.*)$ $1 break;
+        rewrite ^/app-los$ / break;
+        proxy_pass http://10.0.0.9:7340/;
+    }
+
+    location /auth/ {
+        rewrite ^/auth(/.*)$ $1 break;
+        rewrite ^/auth$ / break;
+        proxy_pass http://10.0.0.9:8989/;
+    }
+}
+
+server {
+    listen 80 default_server;
+    server_name _;
+
+    return 444;
+}]]></ac:plain-text-body></ac:structured-macro><p><br /></p></div></td><td>10.0.0.2</td><td><div class="content-wrapper"><p>Pastikan configurasi berikut:</p><ac:task-list>
+<ac:task>
+<ac:task-id>40</ac:task-id>
+<ac:task-uuid>a45a40e8-87b6-4c53-8c2a-9ce3aeae2815</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><a href="http://api-portalcc.example.test">api-portalcc</a><a href="http://api-portalcc.example.test">.example.test</a> sudah mengarah ke 10.0.0.2</ac:task-body>
+</ac:task>
+</ac:task-list><p><br /></p><p>Path File</p><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="5e3c3364-15e8-4098-9d85-ba538ed9ade8"><ac:parameter ac:name="language">powershell</ac:parameter><ac:plain-text-body><![CDATA[#/etc/nginx/sites-available/api-portalcc]]></ac:plain-text-body></ac:structured-macro></div></td></tr><tr><td>2</td><td><div class="content-wrapper"><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="6cbcf6e8-6970-406f-8fd2-3bdab1d4a226"><ac:parameter ac:name="language">nginx</ac:parameter><ac:plain-text-body><![CDATA[server {
+    listen 80;
+    server_name portalcc.example.test;
+
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Host $host;
+
+    location = / {
+        return 302 /portal/;
+    }
+
+    location /portal/ {
+        proxy_pass http://10.0.0.3:80/portal/;
+        proxy_redirect off;
+    }
+
+    location /app-los {
+        proxy_pass http://10.0.0.9:8081;
+    }
+}
+
+server {
+    listen 80 default_server;
+    server_name _;
+
+    return 444;
+}]]></ac:plain-text-body></ac:structured-macro></div></td><td><span style="color:var(--ds-text,#172b4d);">10.0.0.1</span></td><td><div class="content-wrapper"><p>Pastikan configurasi berikut:</p><ac:task-list>
+<ac:task>
+<ac:task-id>41</ac:task-id>
+<ac:task-uuid>84ee82ad-885b-4b2b-b8a2-de643cb74585</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><a href="http://api-portalcc.example.test">portalcc.example.test</a> sudah mengarah ke 1<span style="color:var(--ds-text,#172b4d);">10.0.0.10</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>42</ac:task-id>
+<ac:task-uuid>fd58f985-50c7-4cd1-b157-fe249c750d31</ac:task-uuid>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span style="color:var(--ds-text,#172b4d);">tidak ada hardcode path di F5</span></ac:task-body>
+</ac:task>
+</ac:task-list><p><br /></p><p>Path File</p><ac:structured-macro ac:name="code" ac:schema-version="1" ac:macro-id="832d5b62-93fb-43d3-88d7-dc461e6e3892"><ac:parameter ac:name="language">powershell</ac:parameter><ac:plain-text-body><![CDATA[#/etc/nginx/sites-available/portalcc]]></ac:plain-text-body></ac:structured-macro></div></td></tr></tbody></table></ac:rich-text-body></ac:structured-macro></ac:layout-cell></ac:layout-section></ac:layout>

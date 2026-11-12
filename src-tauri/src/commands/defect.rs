@@ -20,9 +20,9 @@ const EXCLUDED_SEGMENTS: &[&str] = &["support", "ecm", "ncm ops"];
 /// Returns the trimmed segment right after the first " - ".
 fn extract_project_key_from_uqa_name(project_name: &str) -> Option<String> {
     // Split on first " - " to get everything after "QCM"
-    let after_first = project_name.splitn(2, " - ").nth(1)?.trim();
+    let after_first = project_name.split_once(" - ")?.1.trim();
     // The project key is the first word-token (uppercase letters/digits) before the next " - " or space
-    let segment = after_first.splitn(2, " - ").next()?.trim();
+    let segment = after_first.split(" - ").next()?.trim();
     // Check it's not an excluded category
     if EXCLUDED_SEGMENTS.iter().any(|ex| segment.to_lowercase() == *ex) {
         return None;

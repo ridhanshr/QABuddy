@@ -918,7 +918,7 @@ pub async fn sync_execution_tests_to_db(
             .or_else(|| run["endedOn"].as_str())
             .or_else(|| run["finished"].as_str())
             .filter(|s| !s.is_empty())
-            .map(|s| parse_datetime(s));
+            .map(parse_datetime);
 
         RunDetail { status, assignee, executed_by, executed_at }
     }
@@ -953,7 +953,7 @@ pub async fn sync_execution_tests_to_db(
         let executed_at_from_list = t["finishedOn"].as_str()
             .or_else(|| t["endedOn"].as_str())
             .filter(|s| !s.is_empty())
-            .map(|s| parse_datetime(s));
+            .map(parse_datetime);
 
         // Only call /testrun if list response lacks status (fallback for edge cases)
         let detail = if status_from_list.is_some() {
@@ -1507,7 +1507,7 @@ pub async fn get_test_case_titles(
     let mut map: std::collections::HashMap<String, String> = std::collections::HashMap::new();
 
     // ── 1. Try DB first ──
-    if let Ok(pool) = state.db_pool.lock().await.as_ref().ok_or("no pool").map(|p| p.clone()) {
+    if let Ok(pool) = state.db_pool.lock().await.as_ref().ok_or("no pool").cloned() {
         let placeholders = tc_keys.iter().map(|_| "?").collect::<Vec<_>>().join(", ");
         let sql = format!(
             "SELECT tc_key, title FROM test_case WHERE tc_key IN ({}) AND title IS NOT NULL AND title != ''",

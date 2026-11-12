@@ -1,7 +1,7 @@
 use crate::commands::load_config;
-use crate::models::app_config::OllamaConfig;
 use crate::models::misc::{ParseConfluenceEntriesOptions, ParseConfluenceEntriesResult, SyncToConfluencePayload, SyncToConfluenceResult};
 use crate::models::test_case::ExtractedTestCaseResult;
+use crate::services::rag::{EmbedTask, ScopedQuery};
 use crate::AppState;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, State};
@@ -91,7 +91,7 @@ pub async fn extract_test_cases(
     let page_id = page["id"].as_str().unwrap_or("").to_string();
     let plain = crate::services::text_utils::strip_html(&page_content);
 
-    let rag_context = build_rag_context(&state, &config.ollama, &page_id, &page_title, &plain, &app_handle).await;
+    let rag_context = build_rag_context(&state, &config, &page_id, &page_title, &plain, &app_handle).await;
     let ocr_text = collect_ocr_text(&state, &config.confluence, &page_id, &app_handle).await;
 
     let extracted = {
@@ -119,21 +119,20 @@ pub async fn extract_test_cases(
 
 async fn build_rag_context(
     state: &State<'_, AppState>,
-    ollama_config: &OllamaConfig,
+    config: &crate::models::app_config::AppConfig,
     page_id: &str,
     page_title: &str,
     plain_text: &str,
     app_handle: &AppHandle,
 ) -> Option<String> {
-    if ollama_config.endpoint.trim().is_empty() {
+    if config.ollama.endpoint.trim().is_empty() {
         return None;
     }
 
-    let embed_model = ollama_config
-        .defect_embedding_model
-        .as_deref()
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or(ollama_config.model.as_str());
+    // Must be the model the Confluence/Jira chunks were indexed with; any other
+    // model produces vectors that are not comparable to the stored ones.
+    let (client, embed_model) = crate::commands::rag::embedding_client(state, config).await.ok()?;
+    let embed_model = embed_model.as_str();
 
     let query = format!(
         "test cases requirement acceptance criteria {} {}",
@@ -141,15 +140,9 @@ async fn build_rag_context(
         plain_text.chars().take(600).collect::<String>()
     );
 
-    let embedding = {
-        let ollama_service = state.ollama_service.lock().await;
-        let client = ollama_service
-            .client_for(&ollama_config.endpoint, embed_model)
-            .await;
-        match client.embed(&query, Some(embed_model)).await {
-            Ok(embedding) => embedding,
-            Err(_) => return None,
-        }
+    let embedding = match client.embed_task(&query, embed_model, EmbedTask::Query).await {
+        Ok(embedding) => embedding,
+        Err(_) => return None,
     };
 
     let snippets = {
@@ -166,7 +159,24 @@ async fn build_rag_context(
             })
         }));
 
-        snippets.extend(rag_service.search(&embedding, 4, Some("confluence")).into_iter().map(|item| {
+        // Chunks are indexed under the space / Jira project key unless told otherwise.
+        fn scope<'a>(project_id: &'a str, source: &'a str, model: &'a str, min: f64) -> ScopedQuery<'a> {
+            ScopedQuery {
+                project_id,
+                embedding_model: model,
+                source: Some(source),
+                min_similarity: Some(min),
+                ..Default::default()
+            }
+        }
+        let min = config.rag.thresholds.min_similarity;
+        let confluence_hits = rag_service
+            .search_project(&embedding, 4, &scope(&config.confluence.space_key, "confluence", embed_model, min))
+            .unwrap_or_default();
+        let jira_hits = rag_service
+            .search_project(&embedding, 4, &scope(&config.jira.project_key, "jira", embed_model, min))
+            .unwrap_or_default();
+        snippets.extend(confluence_hits.into_iter().map(|item| {
             serde_json::json!({
                 "content": item.content,
                 "sourceTitle": item.source_title,
@@ -174,7 +184,7 @@ async fn build_rag_context(
                 "score": item.score,
             })
         }));
-        snippets.extend(rag_service.search(&embedding, 4, Some("jira")).into_iter().map(|item| {
+        snippets.extend(jira_hits.into_iter().map(|item| {
             serde_json::json!({
                 "content": item.content,
                 "sourceTitle": item.source_title,

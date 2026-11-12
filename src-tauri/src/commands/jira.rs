@@ -639,7 +639,7 @@ pub async fn auto_generate_uqa_notes(state: State<'_, AppState>, issue_key: Stri
             .filter(|p| p.phase != "UNKNOWN")
             .map(|p| p.phase.clone())
             .collect();
-        activity.sort_by(|a, b| phase_rank_pub(a).cmp(&phase_rank_pub(b)));
+        activity.sort_by_key(|a| phase_rank_pub(a));
         activity.dedup();
         let generated_notes = format_uqa_notes_pub(&phases);
         return Ok(AutoUqaGeneratedPayload {

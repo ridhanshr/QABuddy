@@ -17,6 +17,7 @@ impl BitbucketCacheService {
         }
     }
 
+    #[allow(clippy::too_many_arguments)] // public signature kept so callers do not change
     pub fn make_key(
         schema_version: &str,
         server_base_url: &str,

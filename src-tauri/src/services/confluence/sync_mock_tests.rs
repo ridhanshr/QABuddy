@@ -306,7 +306,7 @@ async fn sync_updates_table_whose_screen_capture_cell_has_expand_macros() {
     // already contains Expand macros (from a previous sync).
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let state = Arc::new(Mutex::new(MockState::default()));
+    let _state = Arc::new(Mutex::new(MockState::default()));
     let page_content = r#"<table class="wrapped confluenceTable"><tbody>
 <tr><th class="confluenceTh">No. Test Case</th><td class="confluenceTd"><p>TC001</p></td></tr>
 <tr><th class="confluenceTh">Function</th><td class="confluenceTd"><p>Auth</p></td></tr>

@@ -725,6 +725,7 @@ impl JiraService {
         Ok(created)
     }
 
+    #[allow(clippy::too_many_arguments)] // public signature kept so callers do not change
     pub async fn create_issue(
         &self,
         config: &JiraConfig,
@@ -880,7 +881,7 @@ impl JiraService {
                         ))
                     })?;
                     client
-                        .add_tests_to_folder(&project_key, folder_id, &[key.clone()])
+                        .add_tests_to_folder(&project_key, folder_id, std::slice::from_ref(&key))
                         .await
                         .map_err(|error| crate::services::error::ServiceError::Api(format!(
                             "Gagal memasukkan {} ke Xray folder '{}': {}",
@@ -1403,12 +1404,10 @@ impl JiraService {
             client
                 .xray
                 .post_json_void(&update_path, &step_body)
-                .await
-                .map_err(|e| e)?;
+                .await?;
         } else {
             client.xray.put_json_void(&step_path, &step_body)
-                .await
-                .map_err(|e| e)?;
+                .await?;
         }
 
         // Update label (category) on the Jira issue — replace existing TC_* labels
@@ -1431,8 +1430,7 @@ impl JiraService {
         }
         let label_body = serde_json::json!({ "fields": { "labels": labels } });
         client.api.put_json_void(&path, &label_body)
-            .await
-            .map_err(|e| e)?;
+            .await?;
 
         Ok(())
     }
@@ -1855,7 +1853,7 @@ impl JiraService {
             .filter(|p| p.phase != "UNKNOWN")
             .map(|p| p.phase.clone())
             .collect();
-        activity.sort_by(|a, b| phase_rank(a).cmp(&phase_rank(b)));
+        activity.sort_by_key(|a| phase_rank(a));
         activity.dedup();
         let generated_notes = format_uqa_notes(&phases);
         Ok(AutoUqaGeneratedPayload {
@@ -1950,7 +1948,7 @@ impl JiraService {
 
     /// Snapshot history file path for a given execution key.
     fn execution_history_path(app_handle: &AppHandle, exec_key: &str) -> PathBuf {
-        let safe_key = exec_key.replace('/', "_").replace('\\', "_");
+        let safe_key = exec_key.replace(['/', '\\'], "_");
         app_handle
             .path()
             .app_data_dir()
@@ -2160,7 +2158,7 @@ fn phase_rank(phase: &str) -> u8 {
 
 fn format_uqa_notes(phases: &[PhaseTestSummary]) -> String {
     let mut sorted: Vec<&PhaseTestSummary> = phases.iter().collect();
-    sorted.sort_by(|a, b| phase_rank(&a.phase).cmp(&phase_rank(&b.phase)));
+    sorted.sort_by_key(|a| phase_rank(&a.phase));
     let mut parts: Vec<String> = Vec::new();
     for p in sorted {
         let mut lines: Vec<String> = vec![format!("*{}*", p.phase)];
@@ -2223,12 +2221,14 @@ fn parse_html_uqa_table(table_html: &str) -> Vec<UqaEntry> {
     let row_re = regex::Regex::new(r"(?s)<tr>(.*?)</tr>").unwrap();
     let cell_re = regex::Regex::new(r"(?s)<td[^>]*>(.*?)</td>").unwrap();
     let strip_re = regex::Regex::new(r"<[^>]+>").unwrap();
+    let th_re = regex::Regex::new(r"(?i)<th[\s>]").unwrap();
+    let date_re = regex::Regex::new(r"^(\d{4})-?(\d{2})-?(\d{2})$").unwrap();
     for cap in row_re.captures_iter(table_html) {
         let row = cap[1].trim();
         if row.is_empty() {
             continue;
         }
-        if regex::Regex::new(r"(?i)<th[\s>]").unwrap().is_match(row) {
+        if th_re.is_match(row) {
             continue;
         }
         let cells: Vec<String> = cell_re
@@ -2239,7 +2239,6 @@ fn parse_html_uqa_table(table_html: &str) -> Vec<UqaEntry> {
             continue;
         }
         let date_text = strip_re.replace_all(&cells[0], "").trim().to_string();
-        let date_re = regex::Regex::new(r"^(\d{4})-?(\d{2})-?(\d{2})$").unwrap();
         let date = match date_re.captures(&date_text) {
             Some(c) => format!("{}-{}-{}", &c[1], &c[2], &c[3]),
             None => continue,

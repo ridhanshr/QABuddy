@@ -629,10 +629,7 @@ impl JiraClient {
         // Try query-param form first (Xray Raven v1).
         let path_with_query = format!("/testrun/{run_id}/status?status={status}");
         let empty = serde_json::json!({});
-        match self.xray.put_json_void(&path_with_query, &empty).await {
-            Ok(()) => return Ok(()),
-            Err(_) => {}
-        }
+        if let Ok(()) = self.xray.put_json_void(&path_with_query, &empty).await { return Ok(()) }
         // Fallback: JSON body form (Xray Cloud / newer Raven).
         let path = format!("/testrun/{run_id}/status");
         let body = serde_json::json!({ "status": status });
@@ -645,10 +642,7 @@ impl JiraClient {
         // Try query-param form first (Xray Raven v1).
         let path_with_query = format!("/testrun/{run_id}/assignee?assignee={assignee}");
         let empty = serde_json::json!({});
-        match self.xray.put_json_void(&path_with_query, &empty).await {
-            Ok(()) => return Ok(()),
-            Err(_) => {}
-        }
+        if let Ok(()) = self.xray.put_json_void(&path_with_query, &empty).await { return Ok(()) }
         // Fallback: JSON body form.
         let path = format!("/testrun/{run_id}/assignee");
         let body = serde_json::json!({ "assignee": assignee });
@@ -680,11 +674,7 @@ fn map_folders(items: &[Value]) -> Vec<XrayFolder> {
             children: {
                 if let Some(c) = f.get("children").and_then(|c| c.as_array()) {
                     Some(map_folders(c))
-                } else if let Some(c) = f.get("folders").and_then(|c| c.as_array()) {
-                    Some(map_folders(c))
-                } else {
-                    None
-                }
+                } else { f.get("folders").and_then(|c| c.as_array()).map(|c| map_folders(c)) }
             },
         })
         .collect()
@@ -753,9 +743,7 @@ fn build_folder_tree(flat: Vec<XrayFolder>) -> Vec<XrayFolder> {
 
 fn deepest_path_segment(path: &str) -> String {
     path.trim_matches('/')
-        .split('/')
-        .filter(|s| !s.trim().is_empty())
-        .last()
+        .split('/').rfind(|s| !s.trim().is_empty())
         .unwrap_or(path)
         .trim()
         .to_string()

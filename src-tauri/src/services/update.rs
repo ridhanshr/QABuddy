@@ -184,7 +184,7 @@ impl UpdateService {
                 .spawn()
                 .map_err(ServiceError::from)?;
             request_app_exit(app_handle);
-            return Ok(());
+            Ok(())
         }
 
         // macOS mounts the DMG; Finder opens a window showing the new .app

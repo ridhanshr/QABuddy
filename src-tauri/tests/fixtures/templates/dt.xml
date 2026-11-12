@@ -1,0 +1,249 @@
+<p style="text-align: left;"><br /></p><p style="text-align: left;"><ac:structured-macro ac:name="toc" ac:schema-version="1" ac:macro-id="24459fef-edf2-4dd0-bfe9-fbdcb6e42bd5"><ac:parameter ac:name="maxLevel">6</ac:parameter><ac:parameter ac:name="minLevel">1</ac:parameter><ac:parameter ac:name="outline">false</ac:parameter><ac:parameter ac:name="style">none</ac:parameter><ac:parameter ac:name="type">list</ac:parameter><ac:parameter ac:name="printable">true</ac:parameter></ac:structured-macro></p><h1 style="text-align: left;"><strong>TEST MANAGEMENT PROCESS DT</strong></h1><h2 style="text-align: left;"><strong>1. Test Plan DT</strong></h2><h3 style="text-align: left;"><strong>1.1 Test Strategy DT</strong></h3><table class="wrapped" style="text-align: left;"><colgroup><col style="width: 288.0px;" /><col style="width: 673.0px;" /></colgroup><tbody><tr><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Item</strong></p></th><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Information</strong></p></th></tr><tr><td style="text-align: left;vertical-align: top;"><p><strong>Test Level / Test Types<span> </span><span style="color:var(--ds-background-accent-red-bolder,#c9372c);">*</span></strong></p></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper"><p><span style="color:var(--ds-text,#172b4d);">Functional / Deployment Test (DT) <ac:structured-macro ac:name="jira" ac:schema-version="1" ac:macro-id="f0d12794-f082-4a7c-a6b3-abb718bd8c8b"><ac:parameter ac:name="server">BRI JIRA</ac:parameter><ac:parameter ac:name="serverId">edd91988-5ad3-3d20-a86e-2f8564c43c29</ac:parameter><ac:parameter ac:name="key">OPCERMSMC-89</ac:parameter></ac:structured-macro></span></p><p><ac:placeholder>Isi dengan link confluence terkait</ac:placeholder></p></div></td></tr><tr><td style="text-align: left;vertical-align: top;"><p><strong>Entry Criteria</strong></p></td><td style="text-align: left;vertical-align: top;"><ul><li><p>Sudah di lakukan UAT</p></li><li><p>Feature yang di kembangkan sudah di lakukan deployment ke dalam production</p></li></ul></td></tr><tr><td style="text-align: left;vertical-align: top;"><p><strong>Exit Criteria / Test Completion Criteria</strong></p></td><td style="text-align: left;vertical-align: top;"><ul><li><p>Pengembangan berjalan sesuai dengan kebutuhan user</p></li><li><p>Tidak ada temuan pada saat test di lakukan</p></li><li><p>Semua menu berhasil di akses dan berjalan sebagai mana mestinya</p></li></ul></td></tr><tr><td style="text-align: left;vertical-align: top;"><p><strong>Degree Of Independence</strong></p></td><td style="text-align: left;vertical-align: top;"><p>Sesuai dengan Staffing pada Project Test Plan.</p></td></tr><tr><td style="text-align: left;vertical-align: top;"><p><strong>Test Design Techniques</strong></p></td><td style="text-align: left;vertical-align: top;"><ul><li><p>Specification-based testing menggunakan Blackbox testing scenario dengan menguji semua fungsi sesuai dengan requirement ya ng disepakati.</p></li><li><p>Experience-based techniques untuk menguji pada hal-hal yang dianggap kritikal ataupun yang sering mengalami masalah.</p></li></ul></td></tr><tr><td style="text-align: left;vertical-align: top;"><p><strong>Test Data<span> </span><span style="color:var(--ds-background-accent-red-bolder,#c9372c);">*</span></strong></p></td><td style="text-align: left;vertical-align: top;"><ul><li><p><ac:placeholder>Isi dengan Test data yang akan digunakan untuk test</ac:placeholder></p></li></ul></td></tr><tr><td style="text-align: left;vertical-align: top;"><p><strong>Test Environment<span> </span><span style="color:var(--ds-background-accent-red-bolder,#c9372c);">*</span></strong></p></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>31</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Environment Dev</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>32</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Environment QA</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>33</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Environment Pilot</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>34</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Environment Production</span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr><td style="text-align: left;vertical-align: top;"><p><strong>Metrics to be collected<span> </span><span style="color:var(--ds-background-accent-red-bolder,#c9372c);">*</span></strong></p></td><td style="text-align: left;vertical-align: top;"><p>Critical defects 0%.<br />Test cases executed 100%.</p></td></tr><tr><td style="text-align: left;vertical-align: top;"><p><strong>Retesting</strong></p></td><td style="text-align: left;vertical-align: top;"><p>Retesting akan dilakukan jika terdapat defect yang ditemukan.</p></td></tr><tr><td style="text-align: left;vertical-align: top;"><p><strong>Regression</strong></p></td><td style="text-align: left;vertical-align: top;"><p>Tidak Dilakukan regression testing karena tidak ada terdampak pada fitur enhancement</p></td></tr><tr><td style="text-align: left;vertical-align: top;"><p><strong>Suspension criteria</strong></p></td><td style="text-align: left;vertical-align: top;"><ul><li><p>Critical Defects Found</p></li><li><p>Test Environment Issues</p></li><li><p>Incomplete test scripts</p></li><li><p>Performance Issues</p></li><li><p>Resource is not Available</p></li></ul></td></tr><tr><td style="text-align: left;vertical-align: top;"><p><strong>Resumption Criteria</strong></p></td><td style="text-align: left;vertical-align: top;"><ul><li><p>Resolution of Critical Defects</p></li><li><p>Restoration of Test Environment</p></li><li><p>Test Scripts are Updated and Ready for Execution.</p></li><li><p>Improved Performance</p></li><li><p>All Necessary Resources are Available and Ready.</p></li></ul></td></tr><tr><td style="text-align: left;vertical-align: top;"><p><strong>Testing Schedule<span> </span><span style="color:var(--ds-background-accent-red-bolder,#c9372c);">*</span></strong></p></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper"><p><span><span style="color:var(--ds-chart-gray-bold,#8590a2);"><u><span style="color:var(--ds-chart-gray-bold,#8590a2);"><ac:structured-macro ac:name="jira" ac:schema-version="1" ac:macro-id="fc618575-e466-410e-b045-01e49fa5f3eb"><ac:parameter ac:name="server">BRI JIRA</ac:parameter><ac:parameter ac:name="columnIds">issuekey,summary,assignee,status,resolution,customfield_11305,customfield_11306</ac:parameter><ac:parameter ac:name="columns">key,summary,assignee,status,resolution,Start date (WBSGantt),Finish date (WBSGantt)</ac:parameter><ac:parameter ac:name="maximumIssues">20</ac:parameter><ac:parameter ac:name="jqlQuery">key in (OPCERMSMC-91) </ac:parameter><ac:parameter ac:name="serverId">edd91988-5ad3-3d20-a86e-2f8564c43c29</ac:parameter></ac:structured-macro></span></u></span></span></p></div></td></tr></tbody></table><h1 style="text-align: left;"><strong>DYNAMIC TEST PROCESS DT</strong></h1><h2 style="text-align: left;"><strong>2. Test Model Specification DT</strong></h2><h3 style="text-align: left;">2.1 Test Model &amp; Traceability DT</h3><table class="wrapped" style="text-align: left;"><tbody><tr><td class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Test Model<span> </span><span style="color:var(--ds-background-accent-red-bolder,#c9372c);">*</span></strong></p></td></tr><tr><td style="text-align: left;vertical-align: top;"><p>Scenario based, Requirement based sesuai dengan<span> </span><span style="color:var(--ds-text-accent-blue,#0055cc);">01. Scenario Detail &amp; Screen Capture for NSEASKNBF - Enhancement Aplikasi Survey Kepuasan Nasabah (BRILook) - Fase 3</span></p></td></tr><tr><td class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Traceability between Test Execution and Test<span> </span><span style="color:var(--ds-background-accent-red-bolder,#c9372c);">*</span></strong></p></td></tr><tr><td style="text-align: left;vertical-align: top;"><div class="content-wrapper"><p style="text-align: center;"><u><ac:structured-macro ac:name="jira" ac:schema-version="1" ac:macro-id="a95bb4cd-88ba-452e-9aa4-59dbe9e1369a"><ac:parameter ac:name="server">BRI JIRA</ac:parameter><ac:parameter ac:name="columnIds">issuekey,summary,assignee,status,resolution,customfield_11420</ac:parameter><ac:parameter ac:name="columns">key,summary,assignee,status,resolution,Test Execution Status</ac:parameter><ac:parameter ac:name="maximumIssues">20</ac:parameter><ac:parameter ac:name="jqlQuery">key in (OPCERMSMC-90) </ac:parameter><ac:parameter ac:name="serverId">edd91988-5ad3-3d20-a86e-2f8564c43c29</ac:parameter></ac:structured-macro></u></p></div></td></tr></tbody></table><h2 style="text-align: left;"><strong>3. Test Data &amp; Environment DT</strong></h2><h3 style="text-align: left;">3.1 Test Data Requirement &amp; Readiness DT</h3><ac:structured-macro ac:name="info" ac:schema-version="1" ac:macro-id="160bae35-1762-47a2-827e-a01f316984b7"><ac:rich-text-body><ul><li><p>Defines the specific name and required values or ranges of values for each test data element. It may also describe when data needs to be made anonymous or manipulated in other ways.</p></li><li><p>Specifies who is responsible for making the test data available.</p></li><li><p>Identifies when and for how long the test data is needed. Test data may be needed for a single undivided period or for several separate periods.</p></li><li><p>Specifies if the test data needs to be reset during testing.</p></li><li><p>Identifies when and how test data may be archived or disposed of after completion of the testing.</p></li><li><p>Describes the status of the required test data item.</p></li></ul></ac:rich-text-body></ac:structured-macro><table class="wrapped" style="text-align: left;" data-snooker-col-series="numbers" data-snooker-locked-cols="0"><colgroup><col /><col style="width: 153.0px;" /><col style="width: 159.0px;" /><col style="width: 144.0px;" /><col style="width: 130.0px;" /><col style="width: 144.0px;" /><col style="width: 144.0px;" /></colgroup><tbody><tr><th class="numberingColumn" style="text-align: left;vertical-align: top;" contenteditable="false" data-mce-resize="false"><br /></th><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Test Data Requirement<span> </span><span style="color:var(--ds-background-accent-red-bolder,#c9372c);">*</span></strong></p></th><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Responsibility<span> </span><span style="color:var(--ds-background-accent-red-bolder,#c9372c);">*</span></strong></p></th><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Period Needed<span> </span><span style="color:var(--ds-background-accent-red-bolder,#c9372c);">*</span></strong></p></th><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Resetting Needs</strong></p></th><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Archiving or Disposal</strong></p></th><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Readiness Status<span> </span><span style="color:var(--ds-background-accent-red-bolder,#c9372c);">*</span></strong></p></th></tr><tr><td class="numberingColumn" style="text-align: left;vertical-align: top;" contenteditable="false" data-mce-resize="false">1</td><td style="text-align: left;vertical-align: top;"><p>Data nasabah Nds/Edm</p></td><td style="text-align: left;vertical-align: top;"><p>Product Tester</p></td><td style="text-align: left;vertical-align: top;"><ul><li><p>SIT</p></li><li><p>UAT</p></li><li><p>Deployment</p></li><li><p>Pilot Testing</p></li></ul></td><td style="text-align: left;vertical-align: top;"><p>Tidak Dibutuhkan</p></td><td style="text-align: left;vertical-align: top;"><p>Archieved</p></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>35</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Ready</span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr></tbody></table><h3 style="text-align: left;">3.2 Test Environment Requirement and Readiness DT</h3><ac:structured-macro ac:name="info" ac:schema-version="1" ac:macro-id="0df7350d-bce3-4825-881b-e146a38779b3"><ac:rich-text-body><ul><li><p>Identifies each element of the test environment that is required for execution of the test procedures defined in the test procedure specification.</p></li><li><p>Test environment items may be required to support set-up before the execution of a test procedure, for execution of test procedures and for any activities after test execution.</p></li><li><p>If each test environment item is not a perfect reflection of the operational (production) environment, then the degree to which each test environment item represents or deviates from the operational environment should be stated.</p></li><li><p>Identifies the environment item in sufficient detail for it to be implemented as required.</p></li><li><p>Specifies who is responsible for implementing each test environment item and for making each item available.</p></li><li><p>Identifies when and for how long the environment item is needed. An environment item may be needed for a single undivided period or for several separate periods.</p></li><li><p>Describes the fulfillment of each required test environment item.</p></li></ul></ac:rich-text-body></ac:structured-macro><table class="wrapped" style="text-align: left;" data-snooker-col-series="numbers" data-snooker-locked-cols="0"><colgroup><col /><col style="width: 157.0px;" /><col style="width: 151.0px;" /><col style="width: 139.0px;" /><col style="width: 162.0px;" /><col style="width: 151.0px;" /><col style="width: 151.0px;" /></colgroup><tbody><tr><th class="numberingColumn" style="text-align: left;vertical-align: top;" contenteditable="false" data-mce-resize="false"><br /></th><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Hardware / Software<span> </span><span style="color:var(--ds-text-accent-red,#ae2e24);">*</span></strong></p></th><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Specification<span style="color:var(--ds-text-accent-red,#ae2e24);"><span> </span>*</span></strong></p></th><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Purpose<span> </span><span style="color:var(--ds-text-accent-red,#ae2e24);">*</span></strong></p></th><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Responsibility<span> </span><span style="color:var(--ds-text-accent-red,#ae2e24);">*</span></strong></p></th><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Period Needed<span> </span><span style="color:var(--ds-text-accent-red,#ae2e24);">*</span></strong></p></th><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Readiness Status<span> </span><span style="color:var(--ds-text-accent-red,#ae2e24);">*</span></strong></p></th></tr><tr><td class="numberingColumn" style="text-align: left;vertical-align: top;" contenteditable="false" data-mce-resize="false">1</td><td style="text-align: left;vertical-align: top;"><p>HeidiSQL</p></td><td style="text-align: left;vertical-align: top;"><p>Environment Piloting/ Prod</p></td><td style="text-align: left;vertical-align: top;"><p>digunakan untuk pengujian</p></td><td style="text-align: left;vertical-align: top;"><p>Product Tester</p></td><td style="text-align: left;vertical-align: top;"><ul><li><p>SIT</p></li><li><p>UAT</p></li><li><p>Deployment</p></li><li><p>Pilot Testing</p></li></ul></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>36</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Ready</span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr><td class="numberingColumn" style="text-align: left;vertical-align: top;" contenteditable="false" data-mce-resize="false">2</td><td style="text-align: left;vertical-align: top;"><p>Postman</p></td><td style="text-align: left;vertical-align: top;"><p>Environment Piloting/ Prod</p></td><td style="text-align: left;vertical-align: top;"><p>digunakan untuk pengujian</p></td><td style="text-align: left;vertical-align: top;"><p>Product Tester</p></td><td style="text-align: left;vertical-align: top;"><ul><li><p>SIT</p></li><li><p>UAT</p></li><li><p>Deployment</p></li><li><p>Pilot Testing</p></li></ul></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>37</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Ready</span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr><td class="numberingColumn" style="text-align: left;vertical-align: top;" contenteditable="false" data-mce-resize="false">3</td><td style="text-align: left;vertical-align: top;"><p>Chrome</p></td><td style="text-align: left;vertical-align: top;"><p>Environment Piloting/ Prod</p></td><td style="text-align: left;vertical-align: top;"><p>digunakan untuk pengujian</p></td><td style="text-align: left;vertical-align: top;"><p>Product Tester</p></td><td style="text-align: left;vertical-align: top;"><ul><li><p>SIT</p></li><li><p>UAT</p></li><li><p>Deployment</p></li><li><p>Pilot Testing</p></li></ul></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>38</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Ready</span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr><td class="numberingColumn" style="text-align: left;vertical-align: top;" contenteditable="false" data-mce-resize="false">4</td><td style="text-align: left;vertical-align: top;"><p>Jmeter</p></td><td style="text-align: left;vertical-align: top;"><p>Environment Piloting/ Prod</p></td><td style="text-align: left;vertical-align: top;"><p>digunakan untuk pengujian</p></td><td style="text-align: left;vertical-align: top;"><p>Product Tester</p></td><td style="text-align: left;vertical-align: top;"><ul><li><p>SIT</p></li><li><p>UAT</p></li><li><p>Deployment</p></li><li><p>Pilot Testing</p></li></ul></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>39</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Ready</span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr><td class="numberingColumn" style="text-align: left;vertical-align: top;" contenteditable="false" data-mce-resize="false">5</td><td style="text-align: left;vertical-align: top;"><p>SpreadSheet</p></td><td style="text-align: left;vertical-align: top;"><p>Environment Piloting/ Prod</p></td><td style="text-align: left;vertical-align: top;"><p>digunakan untuk pengujian</p></td><td style="text-align: left;vertical-align: top;"><p>Product Tester</p></td><td style="text-align: left;vertical-align: top;"><ul><li><p>SIT</p></li><li><p>UAT</p></li><li><p>Deployment</p></li><li><p>Pilot Testing</p></li></ul></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>40</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Ready</span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr></tbody></table><h2 style="text-align: left;"><strong>4. Test Execution Log, Result &amp; Incident Report DT</strong></h2><ac:structured-macro ac:name="info" ac:schema-version="1" ac:macro-id="ddacfff0-cd78-4238-bfa4-377d2ac62e8a"><ac:rich-text-body><ul><li><p>During test execution, if any defect is identified that introduces or escalates a potential risk, this risk must be recorded in the <em>Risk of Testing</em> section of the Project Test Plan.</p></li><li><p>Each such defect shall be analyzed for its impact on system functionality, quality, and project objectives, and the associated risk entry must be updated accordingly.</p></li><li><p>The linkage between the defect, its corresponding risk, and mitigation actions must be clearly documented to ensure traceability and compliance with ISO/IEC/IEEE 29119 requirements.</p></li><li><p>In addition, the <em>Risk Catalogue</em> must be updated to reflect newly identified risks or changes to existing risks, ensuring consistency between the Test Plan and the organization’s central risk management repository.</p></li></ul></ac:rich-text-body></ac:structured-macro><table class="wrapped" style="text-align: left;"><tbody><tr><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Test Execution Log<span> </span><span style="color:var(--ds-background-accent-red-bolder,#c9372c);">*</span></strong></p></th></tr><tr><td style="text-align: left;vertical-align: top;"><div class="content-wrapper"><p><u><ac:structured-macro ac:name="jira" ac:schema-version="1" ac:macro-id="df1ada01-06f9-4c8f-81fc-9c531ba34b6c"><ac:parameter ac:name="server">BRI JIRA</ac:parameter><ac:parameter ac:name="columnIds">issuekey,summary,assignee,status,resolution,customfield_11420</ac:parameter><ac:parameter ac:name="columns">key,summary,assignee,status,resolution,Test Execution Status</ac:parameter><ac:parameter ac:name="maximumIssues">20</ac:parameter><ac:parameter ac:name="jqlQuery">key in (OPCERMSMC-90) </ac:parameter><ac:parameter ac:name="serverId">edd91988-5ad3-3d20-a86e-2f8564c43c29</ac:parameter></ac:structured-macro></u></p></div></td></tr><tr><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Test Incident Report<span> </span><span style="color:var(--ds-background-accent-red-bolder,#c9372c);">*</span></strong></p></th></tr><tr><td style="text-align: left;vertical-align: top;"><div class="content-wrapper"><p><br /></p><ac:task-list>
+<ac:task>
+<ac:task-id>43</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span style="color:var(--ds-text,#000000);">Tidak ditemukan incident/ bug pada saat DT</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>44</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span style="color:var(--ds-text,#000000);">Ditemukan incident/ bug pada saat DT <br /></span><table class="fixed-width wrapped" data-mce-resize="false" data-snooker-col-series="numbers" data-snooker-locked-cols="0"><colgroup><col style="width: 4.31373%;" /><col style="width: 8.79024%;" /><col style="width: 21.6093%;" /><col style="width: 6.14503%;" /><col style="width: 6.71477%;" /><col style="width: 13.8365%;" /><col style="width: 6.95894%;" /><col style="width: 16.8887%;" /><col style="width: 8.74954%;" /><col style="width: 5.98225%;" /></colgroup><tbody><tr><th class="numberingColumn" contenteditable="false" data-mce-resize="false"><br /></th><th style="text-align: center;">Reporter Bug</th><th style="text-align: center;">Deskripsi Bug</th><th style="text-align: center;">Priority</th><th style="text-align: center;">Severity</th><th style="text-align: center;">Evidence Bug</th><th style="text-align: center;">Tanggal Bug</th><th style="text-align: center;">Evidence After Fixing</th><th style="text-align: center;">Tanggal Retest</th><th style="text-align: center;">Status</th></tr><tr><td class="numberingColumn" contenteditable="false" data-mce-resize="false">1</td><td><br /></td><td><div class="content-wrapper"><p style="text-align: left;"><span style="color:var(--ds-text-accent-blue,#0055cc);"><em>Bug yang ditemukan saat SIT, disampaikan di bagian Komentar pada Jira terkait</em></span></p></div></td><td><div class="content-wrapper"><ac:task-list>
+<ac:task>
+<ac:task-id>129</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">High</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>130</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Medium </span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>131</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Low</span></ac:task-body>
+</ac:task>
+</ac:task-list></div></td><td><div class="content-wrapper"><ac:task-list>
+<ac:task>
+<ac:task-id>132</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">High</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>133</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Moderate </span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>134</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body>Minor</ac:task-body>
+</ac:task>
+</ac:task-list></div></td><td><div class="content-wrapper"><p><br /></p></div></td><td><div class="content-wrapper"><p><time datetime="2026-01-27" /> </p></div></td><td><div class="content-wrapper"><p><br /></p></div></td><td><div class="content-wrapper"><p><time datetime="2026-01-27" /> </p></div></td><td><ac:task-list>
+<ac:task>
+<ac:task-id>135</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body>Done</ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr><td class="numberingColumn" contenteditable="false" data-mce-resize="false">2</td><td><br /></td><td><div class="content-wrapper"><p style="text-align: left;"><span style="color:var(--ds-text-accent-blue,#0055cc);"><em>Bug yang ditemukan saat SIT, disampaikan di bagian Komentar pada Jira terkait</em></span></p></div></td><td><div class="content-wrapper"><ac:task-list>
+<ac:task>
+<ac:task-id>136</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">High</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>137</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Medium </span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>138</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Low</span></ac:task-body>
+</ac:task>
+</ac:task-list></div></td><td><div class="content-wrapper"><ac:task-list>
+<ac:task>
+<ac:task-id>139</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">High</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>140</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Moderate </span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>141</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body>Minor</ac:task-body>
+</ac:task>
+</ac:task-list></div></td><td><div class="content-wrapper"><p><br /></p></div></td><td><div class="content-wrapper"><p><time datetime="2026-01-28" /> </p><p><br /></p></div></td><td><div class="content-wrapper"><p><br /></p></div></td><td><div class="content-wrapper"><p><time datetime="2026-01-29" /> </p><p><br /></p></div></td><td><ac:task-list>
+<ac:task>
+<ac:task-id>142</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body>Done</ac:task-body>
+</ac:task>
+</ac:task-list></td></tr></tbody></table></ac:task-body>
+</ac:task>
+</ac:task-list><p><br /></p></div></td></tr></tbody></table><h1 style="text-align: left;"><strong>TEST COMPLETION REPORT DT</strong></h1><h2 style="text-align: left;"><strong>5. Summary of Deployment Test</strong></h2><table class="wrapped" style="text-align: left;"><colgroup><col style="width: 272.0px;" /><col style="width: 696.0px;" /></colgroup><tbody><tr><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Item</strong></p></th><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Information</strong></p></th></tr><tr><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p><strong>Summary of Testing Performed<span> </span><span style="color:var(--ds-background-accent-red-bolder,#c9372c);">*</span></strong></p></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper"><p><span style="color:var(--ds-text-accent-blue,#0055cc);"><u><ac:structured-macro ac:name="jira" ac:schema-version="1" ac:macro-id="ee09d7a2-a590-4a81-af5f-e43f618203f6"><ac:parameter ac:name="server">BRI JIRA</ac:parameter><ac:parameter ac:name="columnIds">issuekey,summary,assignee,status,resolution,customfield_11420</ac:parameter><ac:parameter ac:name="columns">key,summary,assignee,status,resolution,Test Execution Status</ac:parameter><ac:parameter ac:name="maximumIssues">20</ac:parameter><ac:parameter ac:name="jqlQuery">key in (OPCERMSMC-90) </ac:parameter><ac:parameter ac:name="serverId">edd91988-5ad3-3d20-a86e-2f8564c43c29</ac:parameter></ac:structured-macro></u></span></p></div></td></tr><tr><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p><strong>Deviation of Planned Testing</strong></p></td><td style="text-align: left;vertical-align: top;"><p>Tidak terdapat Deviasi.<ac:placeholder>diubah jika ada deviasi</ac:placeholder></p></td></tr><tr><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p><strong>Test Completion Evaluation</strong></p></td><td style="text-align: left;vertical-align: top;"><ul><li><p>Deployment Test telah selesai dilakukan</p></li><li><p>Semua bug yang teridentifikasi telah diperbaiki dan telah lulus pengujian ulang /<span> </span><del>Tidak ditemukan bug</del></p></li><li><p>Dokumentasi pengujian telah dibuat</p></li><li><p>Berita Acara Deployment Test telah ditandatangani oleh stakeholder terkait.</p></li></ul></td></tr><tr><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p><strong>Factor that Blocked Progress</strong></p></td><td style="text-align: left;vertical-align: top;"><p>Tidak terdapat Faktor yang menghambat progress pada DT.<ac:placeholder>diubah jika ada faktor blocker</ac:placeholder></p></td></tr><tr><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p><strong>Test Measures<span> </span><span style="color:var(--ds-background-accent-red-bolder,#c9372c);">*</span></strong></p></td><td style="text-align: left;vertical-align: top;"><p><strong>Deployment Test</strong></p><p>Critical defects :<span> </span><strong>XX test cases (XX.XX%)</strong><br />Test cases executed :<span> </span><strong>XX test cases (XX.XX%)</strong></p></td></tr><tr><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p><strong>Test Deliverables<span> </span><span style="color:var(--ds-background-accent-red-bolder,#c9372c);">*</span></strong></p></td><td style="text-align: left;vertical-align: top;"><p><strong>Hasil Pengujian :<span> </span></strong><em>&lt;link doc screen capture detail Deploy Test&gt;</em></p></td></tr></tbody></table><h2 style="text-align: left;"><strong>6. Residual Risk</strong></h2><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="7332c287-00a2-457d-9edf-9737e5329877"><ac:parameter ac:name="title">Guideline Penggunaan Excel</ac:parameter><ac:rich-text-body><p><ac:structured-macro ac:name="viewxls" ac:schema-version="1" ac:macro-id="a3c14b82-bfd8-4f95-b763-aa277d0f3b8a"><ac:parameter ac:name="col">4</ac:parameter><ac:parameter ac:name="grid">false</ac:parameter><ac:parameter ac:name="name"><ri:attachment ri:filename="Risk_of_Testing.xlsx" /></ac:parameter><ac:parameter ac:name="sheet">Residual of Testing</ac:parameter><ac:parameter ac:name="page"><ac:link><ri:page ri:content-title="[02] [YYYYMMDD] - &lt;Kode-Jira&gt; - &lt;Project Name&gt; Project Test Plan" /></ac:link></ac:parameter></ac:structured-macro></p></ac:rich-text-body></ac:structured-macro><table class="wrapped" style="text-align: left;"><colgroup><col style="width: 329.0px;" /><col style="width: 327.0px;" /><col style="width: 327.0px;" /></colgroup><tbody><tr><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" title="Background color : Light blue 35%" colspan="3" data-highlight-colour="#deebff"><p style="text-align: center;" title=""><strong>Product Risk<span style="color:var(--ds-text-accent-orange,#a54800);">*</span></strong></p></th></tr><tr><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p style="text-align: center;"><strong>Risk<span> </span><span style="color:var(--ds-text-accent-red,#ae2e24);">*</span></strong></p></td><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p style="text-align: center;"><em><strong>Risk Level Before Mitigation<span> </span></strong></em><strong><span style="color:var(--ds-text-accent-red,#ae2e24);">*</span></strong></p></td><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p style="text-align: center;"><em><strong>Risk Level After Mitigation<span> </span></strong></em><strong><span style="color:var(--ds-text-accent-red,#ae2e24);">*</span></strong></p></td></tr><tr><td style="text-align: left;vertical-align: top;"><p><br /></p></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>67</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Rendah</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>68</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Rendah</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>69</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sedang</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>70</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Tinggi</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>71</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Tinggi</span></ac:task-body>
+</ac:task>
+</ac:task-list></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>72</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Rendah</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>73</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Rendah</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>74</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sedang</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>75</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Tinggi</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>76</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Tinggi</span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr><td class="highlight-#deebff" style="text-align: left;vertical-align: top;" title="Background color : Light blue 35%" colspan="3" data-highlight-colour="#deebff"><p style="text-align: center;" title=""><strong>Project Risk<span style="color:var(--ds-text-accent-orange,#a54800);">*</span></strong></p></td></tr><tr><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p style="text-align: center;"><strong>Risk<span> </span><span style="color:var(--ds-text-accent-red,#ae2e24);">*</span></strong></p></td><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p style="text-align: center;"><em><strong>Risk Level Before Mitigation<span> </span></strong></em><strong><span style="color:var(--ds-text-accent-red,#ae2e24);">*</span></strong></p></td><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p style="text-align: center;"><em><strong>Risk Level After Mitigation<span> </span></strong></em><strong><span style="color:var(--ds-text-accent-red,#ae2e24);">*</span></strong></p></td></tr><tr><td style="text-align: left;vertical-align: top;"><p><br /></p></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>77</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Rendah</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>78</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Rendah</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>79</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sedang</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>80</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Tinggi</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>81</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Tinggi</span></ac:task-body>
+</ac:task>
+</ac:task-list></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>82</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Rendah</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>83</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Rendah</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>84</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sedang</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>85</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Tinggi</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>86</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Tinggi</span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr></tbody></table><h2 style="text-align: left;"><strong>7. Lesson Learned</strong></h2><ac:structured-macro ac:name="info" ac:schema-version="1" ac:macro-id="915be0e1-a662-46ec-9201-ff90a35d05ef"><ac:rich-text-body><ul><li><p><em>Lessons Learned</em> refers to the information that explains:</p><ul><li><p>What went well or did not go well during testing and related activities.</p></li><li><p>Recommended improvements for future testing and related processes, such as the development process, to increase efficiency and effectiveness.</p></li></ul></li><li><p>All identified lessons must be documented, analyzed, and categorized in order to guide future test planning and execution.</p></li><li><p>The lessons learned should be included in the project’s final report, and where applicable, shared with the wider organization to drive continuous improvement.</p></li></ul></ac:rich-text-body></ac:structured-macro><table class="relative-table wrapped" style="text-align: left;width: 65.8537%;"><colgroup><col style="width: 100.0%;" /></colgroup><tbody><tr><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><em><strong>Lesson Learned<span> </span></strong></em><strong><span style="color:var(--ds-text-accent-red,#ae2e24);">*</span></strong></p></th></tr><tr><td style="text-align: left;vertical-align: top;"><ul style="text-align: center;"><li style="text-align: left;" data-uuid="c50f28ab-308f-40e8-8ac0-34693f2f5a56">Pentingnya komunikasi yang baik antara QA, developer dan user untuk memastikan project berjalan sesuai yang direncanakan</li><li style="text-align: left;" data-uuid="57702da8-9b56-4d93-876e-eee9b85cc393">Pentingnya memastikan ketersediaan data sebelum proses pengujian sehingga tidak ada hambatan dalam eksekusi skenario test</li></ul></td></tr></tbody></table><p style="text-align: left;"><br /></p><p style="text-align: left;"><br /></p>

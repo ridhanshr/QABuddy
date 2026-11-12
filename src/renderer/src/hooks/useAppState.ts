@@ -38,7 +38,7 @@ import type {
   BRDGenerationResult,
   BrdChunkProgress,
 } from "@shared/types";
-import { defaultConfig } from "@shared/types";
+import { defaultConfig, isModelInstalled } from "@shared/types";
 
 import jiraIcon from "../assets/jira.png";
 import confluenceIcon from "../assets/confluence.png";
@@ -599,13 +599,12 @@ export function useAppState(loggedInUser: string = "", jiraToken: string = "", c
             // but the config still holds a stale/non-existent model name.
             if (models.length > 0) {
               const updates: Partial<typeof config.ollama> = {};
-              if (!models.includes(config.ollama.model)) {
-                updates.model = models[0];
-              }
+              // The main model is never swapped silently: Settings shows it as
+              // "(not installed)" and the backend reports a clear error instead.
               // Also fix specialized models if they reference a non-existent model
               for (const key of ["jqlModel", "chatModel", "extractionModel", "insightModel", "defectEmbeddingModel"] as const) {
                 const val = config.ollama[key];
-                if (val && !models.includes(val)) {
+                if (val && !isModelInstalled(models, val)) {
                   updates[key] = "";
                 }
               }

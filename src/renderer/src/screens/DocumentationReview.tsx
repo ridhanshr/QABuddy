@@ -30,14 +30,11 @@ function csvField(value: unknown): string {
 function FindingCard({ finding }: { finding: ReviewFinding }) {
   const color = statusColor[finding.status] ?? "var(--on-surface-variant)";
   return (
-    <article className="card review-finding-card" style={{ padding: 16, height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
+    <article className="card review-finding-card" style={{ padding: 16, height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column" }} aria-label={`${finding.status}: ${finding.title}`}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-      <span className="review-status-badge" style={{
-          color, fontWeight: 700, fontSize: 10.5, letterSpacing: "0.06em",
-          background: `color-mix(in srgb, ${color} 12%, transparent)`,
-          padding: "2px 8px", borderRadius: 999, textTransform: "uppercase",
-        }}>{finding.status}</span>
-        <span style={{ color: "var(--on-surface-variant)", fontSize: 12, paddingLeft: 8, borderLeft: "1px solid var(--outline-variant)" }}>{finding.section}</span>
+        <span className="review-status-badge qadoc-badge" style={{ color, background: `color-mix(in srgb, ${color} 12%, transparent)` }}>{finding.status}</span>
+        {finding.severity ? <span className="qadoc-small" title="Tingkat keparahan">Keparahan: {finding.severity}</span> : null}
+        <span className="qadoc-small" style={{ paddingLeft: 8, borderLeft: "1px solid var(--outline-variant)" }}>{finding.section}</span>
         {finding.sourceKey ? <span style={{ marginLeft: "auto", fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--on-surface-variant)" }}>{finding.sourceKey}</span> : null}
       </div>
       <h3 style={{ margin: "0 0 6px", fontSize: 14.5 }}>{finding.title}</h3>
@@ -83,6 +80,8 @@ export default function DocumentationReview() {
   const [resultTab, setResultTab] = useState<"overview" | "findings" | "reconciliation">("overview");
   const [findingFilter, setFindingFilter] = useState("ALL");
   const [findingSearch, setFindingSearch] = useState("");
+  const [findingType, setFindingType] = useState("ALL");
+  const [findingSeverity, setFindingSeverity] = useState("ALL");
 
   useEffect(() => {
     return window.qaBuddy.onDocumentReviewProgress((progress) => {
@@ -95,7 +94,7 @@ export default function DocumentationReview() {
     });
   }, []);
 
-  if (loading || activeView !== "document-review") return null;
+  if (loading || activeView !== "document-review" && activeView !== "qa-documentation") return null;
 
   const runReview = async () => {
     const value = pageId.trim();
@@ -117,6 +116,8 @@ export default function DocumentationReview() {
     setResult(null);
     setResultTab("overview");
     setFindingFilter("ALL");
+    setFindingType("ALL");
+    setFindingSeverity("ALL");
     setFindingSearch("");
     setLiveFindings([]);
     setProgressMessage("Menyiapkan review...");
@@ -136,11 +137,15 @@ export default function DocumentationReview() {
   };
 
   const reconciliation = result?.reconciliation;
+  const findingTypes = [...new Set(result?.findings.map((finding) => finding.documentType) ?? [])];
+  const findingSeverities = [...new Set(result?.findings.map((finding) => finding.severity).filter(Boolean) ?? [])];
   const filteredFindings = result?.findings.filter((finding) => {
+    const matchesType = findingType === "ALL" || finding.documentType === findingType;
     const matchesStatus = findingFilter === "ALL" || finding.status === findingFilter;
+    const matchesSeverity = findingSeverity === "ALL" || finding.severity === findingSeverity;
     const query = findingSearch.trim().toLowerCase();
     const matchesSearch = !query || [finding.title, finding.description, finding.section, finding.recommendation].filter(Boolean).join(" ").toLowerCase().includes(query);
-    return matchesStatus && matchesSearch;
+    return matchesType && matchesStatus && matchesSeverity && matchesSearch;
   }) ?? [];
   const exportReviewXlsx = async () => {
     if (!result) return;
@@ -262,60 +267,41 @@ export default function DocumentationReview() {
     );
   };
   return (
-    <section className="review-page" style={{ maxWidth: 1180, margin: "0 auto", paddingBottom: 40 }}>
-      {/* <header className="review-hero" style={{ display: "flex", alignItems: "flex-start", gap: 16, marginBottom: 28 }}>
-        <div className="screen-icon" style={{ width: 44, height: 44 }}>
-          <span className="material-symbols" style={{ fontSize: 25 }}>fact_check</span>
-        </div>
-        <div>
-          <div style={{ color: "var(--primary)", fontSize: 11, fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: 6 }}>Quality control workspace</div>
-          <h1 style={{ margin: 0, fontSize: 30, letterSpacing: "-0.03em" }}>QA Documentation Review</h1>
-          <p style={{ margin: "8px 0 0", color: "var(--on-surface-variant)", maxWidth: 650, lineHeight: 1.5 }}>Validate TMP and SIT content, hierarchy, and Jira/Xray execution metrics from one focused review.</p>
-        </div>
-      </header> */}
-
-      <div className="card review-settings-card" style={{ marginBottom: 24, padding: 22, borderRadius: 18, border: "1px solid var(--outline-variant)", background: "var(--surface-container-low)" }}>
-        <div style={{ display: "flex", alignItems: "flex-start", gap: 14, marginBottom: 16 }}>
-          <span className="material-symbols" style={{ color: "var(--primary)", fontSize: 22 }}>pin</span>
-          <div>
-            <div style={{ display: "block", fontWeight: 800, marginBottom: 4 }}>Review settings</div>
-            <p style={{ margin: 0, color: "var(--on-surface-variant)", fontSize: 13 }}>Tentukan Page ID Confluence dan Jira Project Key yang digunakan untuk review ini.</p>
+    <section className="review-page rv">
+      <form className="card rv-bar" onSubmit={(event) => { event.preventDefault(); void runReview(); }} aria-label="Review halaman Confluence">
+        <div className="rv-bar-fields">
+          <div className="qadoc-field">
+            <label htmlFor="review-page-id">Confluence Page ID</label>
+            <input
+              id="review-page-id"
+              value={pageId}
+              onChange={(event) => { setPageId(event.target.value.replace(/\D/g, "")); if (error) setError(null); }}
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="Angka dari URL halaman"
+              aria-describedby="review-page-id-help"
+              aria-invalid={error ? true : undefined}
+            />
           </div>
-        </div>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <input
-            id="review-page-id"
-            value={pageId}
-            onChange={(event) => { setPageId(event.target.value.replace(/\D/g, "")); if (error) setError(null); }}
-            onKeyDown={(event) => { if (event.key === "Enter") void runReview(); }}
-            inputMode="numeric"
-            pattern="[0-9]*"
-            placeholder="Page ID"
-            aria-describedby="review-page-id-help"
-            style={{ flex: "1 1 460px", minWidth: 240, height: 46, fontFamily: "var(--font-mono)", fontSize: 15 }}
-          />
-          <input
-            id="review-jira-project-key"
-            value={jiraProjectKey}
-            onChange={(event) => { setJiraProjectKey(event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "")); if (error) setError(null); }}
-            onKeyDown={(event) => { if (event.key === "Enter") void runReview(); }}
-            placeholder="Jira Project Key"
-            aria-label="Jira Project Key"
-            style={{ flex: "0 1 220px", minWidth: 180, height: 46, fontFamily: "var(--font-mono)", fontSize: 15 }}
-          />
-          <button type="button" className="primary-button" onClick={() => void runReview()} disabled={busy} style={{ minHeight: 46, paddingInline: 20 }}>
-            <span className={`material-symbols ${busy ? "rotating" : ""}`}>{busy ? "sync" : "fact_check"}</span>
+          <div className="qadoc-field">
+            <label htmlFor="review-jira-project-key">Jira Project Key</label>
+            <input
+              id="review-jira-project-key"
+              value={jiraProjectKey}
+              onChange={(event) => { setJiraProjectKey(event.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, "")); if (error) setError(null); }}
+              placeholder="Contoh: UQA26"
+              aria-invalid={error ? true : undefined}
+            />
+          </div>
+          <button type="submit" className="primary-button rv-run" disabled={busy}>
             {busy ? "Reviewing..." : "Run Review"}
           </button>
         </div>
-        <div id="review-page-id-help" style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12, color: "var(--on-surface-variant)", fontSize: 12 }}>
-          <span className="material-symbols" style={{ fontSize: 16 }}>lock</span>
-          <span>Review bersifat read-only. Tidak ada perubahan yang dikirim ke Confluence atau Jira.</span>
-        </div>
-        {error ? <p role="alert" style={{ color: "var(--error)", margin: "12px 0 0", fontSize: 13, fontWeight: 600 }}>{error}</p> : null}
-      </div>
-
-      {result ? (
+        <p id="review-page-id-help" className="qadoc-small rv-note">
+          Review bersifat read-only. Tidak ada perubahan yang dikirim ke Confluence atau Jira.
+        </p>
+        {error ? <p role="alert" className="app-banner error" style={{ margin: 0 }}>{error}</p> : null}
+      </form>      {result ? (
         <>
            <div className="review-metrics" aria-live="polite">
             <Metric label="Score" value={`${result.score}/100`} tone={result.score >= 80 ? "var(--success)" : result.score >= 60 ? "var(--warning)" : "var(--error)"} />
@@ -326,25 +312,19 @@ export default function DocumentationReview() {
           </div>
 
            <div className="review-actions">
-            <button type="button" className="primary-button" onClick={() => { void exportReviewXlsx(); }} style={{ minHeight: 44, paddingInline: 18 }}>
-              <span className="material-symbols" style={{ fontSize: 20 }}>download</span>
-              Export XLSX
-            </button>
-            <button type="button" className="secondary-button" onClick={exportReviewCsv} style={{ minHeight: 44, paddingInline: 18 }}>
-              <span className="material-symbols" style={{ fontSize: 20 }}>download</span>
-              Export CSV
-            </button>
+            <button type="button" className="secondary-button" onClick={() => { void exportReviewXlsx(); }}>Export XLSX</button>
+            <button type="button" className="secondary-button" onClick={exportReviewCsv}>Export CSV</button>
           </div>
 
-           <div className="review-tabs" role="tablist" aria-label="Review result sections">
-             {([["overview", "Overview", "dashboard"], ["findings", `Findings (${result.findings.length})`, "fact_check"], ["reconciliation", "Reconciliation", "compare_arrows"]] as const).map(([tab, label, icon]) => (
+           <div className="review-tabs" role="tablist" aria-label="Review result sections" style={{ width: "fit-content", maxWidth: "100%" }}>
+             {([["overview", "Overview"], ["findings", `Findings (${result.findings.length})`], ["reconciliation", "Reconciliation"]] as const).map(([tab, label]) => (
                <button key={tab} type="button" role="tab" aria-selected={resultTab === tab} className={resultTab === tab ? "review-tab active" : "review-tab"} onClick={() => setResultTab(tab)}>
-                 <span className="material-symbols">{icon}</span>{label}
+                 {label}
                </button>
              ))}
            </div>
 
-           {resultTab === "overview" ? <div className="card review-document-card" style={{ marginBottom: 24, padding: 22, borderRadius: 18 }}>
+           {resultTab === "overview" ? <div className="card review-document-card" style={{ marginBottom: 24, padding: 20 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
               <div>
                 <div style={{ color: "var(--on-surface-variant)", fontSize: 12 }}>Document type</div>
@@ -405,54 +385,50 @@ export default function DocumentationReview() {
                <div><h2 style={{ margin: 0 }}>Findings</h2><span>{filteredFindings.length} dari {result.findings.length} temuan</span></div>
                <div className="review-finding-tools">
                  <input aria-label="Cari finding" value={findingSearch} onChange={(event) => setFindingSearch(event.target.value)} placeholder="Cari finding..." />
+                 <select aria-label="Filter tipe dokumen finding" value={findingType} onChange={(event) => setFindingType(event.target.value)}>
+                   <option value="ALL">Semua tipe</option>
+                   {findingTypes.map((type) => <option key={type} value={type}>{type}</option>)}
+                 </select>
+                 <select aria-label="Filter tingkat keparahan finding" value={findingSeverity} onChange={(event) => setFindingSeverity(event.target.value)}>
+                   <option value="ALL">Semua keparahan</option>
+                   {findingSeverities.map((severity) => <option key={severity} value={severity}>{severity}</option>)}
+                 </select>
                  <select aria-label="Filter status finding" value={findingFilter} onChange={(event) => setFindingFilter(event.target.value)}>
                    <option value="ALL">Semua status</option><option value="FAIL">Fail</option><option value="WARNING">Warning</option><option value="PASS">Pass</option><option value="NOT_APPLICABLE">Not applicable</option>
                  </select>
                </div>
              </div>
-             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 10 }}>
+             <div className="rv-findings-grid">
                {filteredFindings.map((finding, index) => <FindingCard key={`${finding.section}-${finding.title}-${index}`} finding={finding} />)}
              </div>
              {filteredFindings.length === 0 ? <div className="card review-empty-filter">Tidak ada finding yang cocok dengan filter.</div> : null}
            </div> : null}
         </>
       ) : (
-        <div className="card" style={{ minHeight: 250, display: "grid", placeItems: "center", textAlign: "center", padding: 32, borderRadius: 18, border: "1px dashed var(--outline)" }} aria-live="polite">
+        <div className="card rv-result" aria-live="polite">
           {busy || liveFindings.length > 0 ? (
-            <div style={{ width: "100%", maxWidth: 620 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "baseline", flexWrap: "wrap" }}>
-                <div style={{ fontWeight: 700 }}>{busy ? "Review berjalan..." : "Pengecekan selesai"}</div>
-                <div style={{ color: "var(--on-surface-variant)", fontSize: 12, fontFamily: "var(--font-mono)" }}>
+            <div className="rv-progress">
+              <div className="rv-progress-head">
+                <strong>{busy ? "Review berjalan..." : "Pengecekan selesai"}</strong>
+                <span className="qadoc-small rv-mono">
                   {progressStep && progressStep.total > 0 ? `${Math.min(progressStep.current, progressStep.total)}/${progressStep.total} pemeriksaan` : ""}
-                </div>
+                </span>
               </div>
               {busy ? (
                 <>
-                  <div style={{ marginTop: 10, height: 8, borderRadius: 999, background: "var(--surface-container-high)", overflow: "hidden" }}>
-                    <style>{"@keyframes review-indeterminate{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}"}</style>
+                  <div className="review-progress-track" role="progressbar" aria-label="Progres review" aria-valuemin={0} aria-valuemax={progressStep && progressStep.total > 0 ? progressStep.total : undefined} aria-valuenow={progressStep && progressStep.total > 0 ? Math.min(progressStep.current, progressStep.total) : undefined}>
                     <div
-                      style={{
-                        height: "100%",
-                        width: progressStep && progressStep.total > 0
-                          ? `${Math.min(100, Math.round((progressStep.current / progressStep.total) * 100))}%`
-                          : "40%",
-                        minWidth: 12,
-                        borderRadius: 999,
-                        background: "var(--primary)",
-                        transition: "width 250ms ease",
-                        ...(progressStep && progressStep.total > 0 ? {} : { animation: "review-indeterminate 1.4s ease-in-out infinite" }),
-                      }}
+                      className={progressStep && progressStep.total > 0 ? "review-progress-bar" : "review-progress-bar indeterminate"}
+                      style={progressStep && progressStep.total > 0 ? { transform: `scaleX(${Math.min(1, progressStep.current / progressStep.total)})` } : undefined}
                     />
                   </div>
-                  <p style={{ margin: "8px 0 0", color: "var(--on-surface-variant)", fontSize: 13 }}>{progressMessage ?? "Memproses..."}</p>
+                  <p className="qadoc-small" style={{ margin: 0 }}>{progressMessage ?? "Memproses..."}</p>
                 </>
               ) : null}
               {liveFindings.length > 0 ? (
-                <div style={{ marginTop: busy ? 16 : 0, textAlign: "left" }}>
-                  <div style={{ color: "var(--on-surface-variant)", fontSize: 12, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 10 }}>
-                    Temuan sejauh ini ({liveFindings.length})
-                  </div>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 10 }}>
+                <div className="rv-live">
+                  <strong>Temuan sejauh ini ({liveFindings.length})</strong>
+                  <div className="rv-findings-grid">
                     {liveFindings.map((finding, index) => (
                       <FindingCard key={`${finding.section}-${finding.title}-${index}`} finding={finding} />
                     ))}
@@ -461,10 +437,14 @@ export default function DocumentationReview() {
               ) : null}
             </div>
           ) : (
-            <div>
-              <span className="material-symbols" style={{ fontSize: 42, color: "var(--primary)", opacity: 0.85 }}>analytics</span>
-              <h2 style={{ margin: "12px 0 6px" }}>Ready for a document review</h2>
-              <p style={{ margin: 0, color: "var(--on-surface-variant)", maxWidth: 420 }}>Hasil review akan muncul di sini setelah Page ID diproses.</p>
+            <div className="rv-empty">
+              <h2>Belum ada hasil review</h2>
+              <p>Isi Page ID dan Jira Project Key di atas, lalu klik Run Review. Hasilnya muncul di sini:</p>
+              <ul>
+                <li>Skor dan status keseluruhan dokumen</li>
+                <li>Daftar temuan dengan status dan tingkat keparahan, bisa difilter</li>
+                <li>Rekonsiliasi hitungan test dengan Jira/Xray</li>
+              </ul>
             </div>
           )}
         </div>
@@ -472,3 +452,4 @@ export default function DocumentationReview() {
     </section>
   );
 }
+

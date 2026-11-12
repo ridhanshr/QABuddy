@@ -125,6 +125,33 @@ impl ConfluenceClient {
         Ok(pages)
     }
 
+    /// Direct child pages as `(id, title)` only: no body, no expand. Used to check whether a
+    /// page has children before deciding to read them.
+    pub async fn list_child_titles(&self, page_id: &str) -> Result<Vec<(String, String)>> {
+        let mut start = 0usize;
+        let limit = 50usize;
+        let mut out = Vec::new();
+        loop {
+            let path = format!("/rest/api/content/{page_id}/child/page?start={start}&limit={limit}");
+            let resp = self.http_client.get(self.url(&path)).send().await.map_err(ServiceError::from)?;
+            let status = resp.status();
+            let body: Value = resp.json().await.unwrap_or(Value::Null);
+            if !status.is_success() {
+                return Err(ServiceError::Api(format!("HTTP {status}")));
+            }
+            let items = body.get("results").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+            let count = items.len();
+            out.extend(items.iter().map(|p| {
+                (p["id"].as_str().unwrap_or("").to_string(), p["title"].as_str().unwrap_or("").to_string())
+            }));
+            if count < limit {
+                break;
+            }
+            start += limit;
+        }
+        Ok(out)
+    }
+
     /// Look up a page by space key + title.
     pub async fn get_page_by_title(&self, space_key: &str, title: &str) -> Result<Value> {
         let title_enc = url::form_urlencoded::byte_serialize(title.as_bytes()).collect::<String>();
@@ -538,15 +565,14 @@ pub fn extract_jira_server_id(payload: &str) -> Option<String> {
     let decoded = decode_xml_entities(payload);
     // XML form: <application> ... <typeId>jira</typeId> ... <id>xxx</id> ... </application>
     let app_re = regex::Regex::new(r"(?is)<application>[\s\S]*?</application>").unwrap();
+    let jira_type_re = regex::Regex::new(r"(?i)<typeId>\s*jira\s*</typeId>").unwrap();
+    let id_re = regex::Regex::new(r"(?i)<id>\s*([^<]+?)\s*</id>").unwrap();
     for block in app_re.find_iter(&decoded) {
         let block = block.as_str();
-        let is_jira = regex::Regex::new(r"(?i)<typeId>\s*jira\s*</typeId>")
-            .unwrap()
-            .is_match(block);
+        let is_jira = jira_type_re.is_match(block);
         if !is_jira {
             continue;
         }
-        let id_re = regex::Regex::new(r"(?i)<id>\s*([^<]+?)\s*</id>").unwrap();
         if let Some(c) = id_re.captures(block) {
             let id = c[1].trim().to_string();
             if !id.is_empty() {

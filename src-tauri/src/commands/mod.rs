@@ -12,6 +12,7 @@ pub mod files;
 pub mod jira;
 pub mod logs;
 pub mod ocr;
+pub mod qa_workflow;
 pub mod rag;
 pub mod updates;
 
@@ -23,3 +24,4 @@ pub async fn load_config(state: State<'_, AppState>) -> Result<AppConfig, String
     let mut config_store = state.config.lock().await;
     config_store.load().await.map_err(|e| e.to_string())
 }
+pub mod qa_assistant;

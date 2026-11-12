@@ -17,7 +17,10 @@ use crate::services::confluence::ConfluenceService;
 use crate::services::error::{Result, ServiceError};
 use crate::services::jira::JiraService;
 use crate::services::ollama::OllamaService;
-use crate::services::text_utils::{extract_json_block, strip_html};
+use crate::services::text_utils::{decode_entities, extract_json_block, strip_html};
+
+mod phase;
+use phase::{review_phase, Phase};
 
 const TMP_LINK_WEIGHT: u32 = 4;
 
@@ -164,7 +167,11 @@ pub async fn review_document(
             page_id: page.id.clone(),
             title: page.title.clone(),
             url: page_url(config, page),
-            document_type: document_type.clone(),
+            document_type: if is_test_garansi_page(&page.title) {
+                "skipped (Test Garansi)".to_string()
+            } else {
+                document_type.clone()
+            },
             parent_page_id: page.parent_id.clone(),
         })
         .collect();
@@ -183,7 +190,7 @@ pub async fn review_document(
         service
             .client_for(&config.ollama.endpoint, model)
             .await
-            .validate_connection_with_timeout(Duration::from_millis(350))
+            .validate_connection_with_timeout(Duration::from_secs(2))
             .await
             .is_ok()
     } else {
@@ -202,6 +209,31 @@ pub async fn review_document(
         .filter(|page| is_sit_review_candidate(page))
         .collect();
 
+    // UAT / DT page trees: a root is a page of that phase, titled as the phase, whose parent is
+    // not itself in the phase (children such as "Screen Capture Deployment Test" are members).
+    let mut phase_roots: Vec<(Phase, &PageData)> = Vec::new();
+    for phase in [Phase::Uat, Phase::Dt] {
+        let title_phrase = if phase == Phase::Uat { "user acceptance test" } else { "deployment test" };
+        for (page, document_type) in pages.iter().zip(page_types.iter()) {
+            if document_type.as_str() != phase.code()
+                || !normalize(&page.title).contains(title_phrase)
+                || is_scenario_capture_sit_title(&page.title)
+                || is_test_garansi_page(&page.title)
+            {
+                continue;
+            }
+            let parent_in_phase = page.parent_id.as_ref().is_some_and(|parent_id| {
+                pages
+                    .iter()
+                    .zip(page_types.iter())
+                    .any(|(other, other_type)| &other.id == parent_id && other_type.as_str() == phase.code())
+            });
+            if !parent_in_phase {
+                phase_roots.push((phase, page));
+            }
+        }
+    }
+
     let mut emitted_findings = 0usize;
     let mut completed_units = 0u32;
     emit_progress(
@@ -213,7 +245,8 @@ pub async fn review_document(
     );
 
     let scenario_capture_pages = collect_scenario_capture_sit_pages(&pages, &page_types);
-    let mut total_units = scenario_capture_pages.len() as u32 + if has_tmp { 1 } else { 0 };
+    let mut total_units =
+        scenario_capture_pages.len() as u32 + phase_roots.len() as u32 + if has_tmp { 1 } else { 0 };
     let mut score = Score::default();
     if has_tmp {
         total_units += 1 + sit_review_pages.len() as u32;
@@ -313,7 +346,7 @@ pub async fn review_document(
             flush_new_findings(app, &summary, &mut emitted_findings);
             emit_progress(app, "check", format!("SIT {} selesai dalam {:.1}s: {}", idx + 1, validation_started_at.elapsed().as_secs_f64(), sit.title), completed_units, total_units);
         }
-    } else {
+    } else if phase_roots.is_empty() {
         summary.document_type = "Unknown".to_string();
         add_finding(
             &mut summary,
@@ -357,6 +390,36 @@ pub async fn review_document(
             completed_units,
             total_units,
         );
+    }
+
+    for (phase, phase_root) in &phase_roots {
+        completed_units += 1;
+        emit_progress(
+            app,
+            "check",
+            format!("Memvalidasi {}: {}...", phase.code(), phase_root.title),
+            completed_units,
+            total_units,
+        );
+        let members: Vec<&PageData> = pages
+            .iter()
+            .filter(|page| page.id != phase_root.id && descends_from(page, &phase_root.id, &pages))
+            .collect();
+        review_phase(phase_root, *phase, &members, &mut summary, &mut score, config, jira_project_key);
+        flush_new_findings(app, &summary, &mut emitted_findings);
+    }
+    if !phase_roots.is_empty() {
+        let mut parts: Vec<String> = if summary.document_type == "Unknown" {
+            Vec::new()
+        } else {
+            vec![summary.document_type.clone()]
+        };
+        for phase in [Phase::Uat, Phase::Dt] {
+            if phase_roots.iter().any(|(candidate, _)| *candidate == phase) {
+                parts.push(phase.code().to_string());
+            }
+        }
+        summary.document_type = parts.join(" + ");
     }
 
     summary.score = score_to_percent(score);
@@ -437,6 +500,19 @@ async fn collect_children(
         }
     }
     Ok(())
+}
+
+fn descends_from(page: &PageData, root_id: &str, pages: &[PageData]) -> bool {
+    let mut current = page.parent_id.as_deref();
+    // Bounded walk so a cyclic ancestor list cannot loop forever.
+    for _ in 0..pages.len() {
+        match current {
+            Some(id) if id == root_id => return true,
+            Some(id) => current = pages.iter().find(|p| p.id == id).and_then(|p| p.parent_id.as_deref()),
+            None => return false,
+        }
+    }
+    false
 }
 
 fn page_data(raw: Value) -> Result<PageData> {
@@ -556,7 +632,18 @@ fn phase_from_title(page: &PageData) -> Option<String> {
     None
 }
 
+/// True for Scenario Detail / Screen Capture pages whose title has 'Test Garansi' (any case,
+/// any spacing). They are never reviewed and never reported missing. Matched by title so it
+/// works across projects.
+fn is_test_garansi_page(title: &str) -> bool {
+    let norm = normalize(title);
+    norm.contains("test garansi") && (norm.contains("scenario detail") || norm.contains("screen capture"))
+}
+
 fn is_sit_review_candidate(page: &PageData) -> bool {
+    if is_test_garansi_page(&page.title) {
+        return false;
+    }
     let title = normalize(&page.title);
     let plain = normalize(&page.plain);
     plain.contains("test management process sit")
@@ -1192,7 +1279,8 @@ fn extract_tmp_link(content: &str, labels: &[&str]) -> Option<String> {
             continue;
         }
         if let Some(link) = href.captures(target_cell).and_then(|c| c.get(1)) {
-            return Some(link.as_str().replace("&", "&"));
+            // href attributes hold "&amp;" for "&" (e.g. "?a=1&amp;b=2").
+            return Some(decode_entities(link.as_str()));
         }
         if let Some(m) = key_param.captures(target_cell).and_then(|c| c.get(1)) {
             return Some(m.as_str().to_string());
@@ -1387,6 +1475,7 @@ struct IssueFetch {
     status: String,
 }
 
+#[allow(clippy::too_many_arguments)] // review state is passed explicitly; a context struct would be a refactor
 async fn validate_sit(
     page: &PageData,
     summary: &mut ReviewSummary,
@@ -1512,11 +1601,14 @@ async fn validate_sit(
                 let (section, labels, _, _) = checks[idx];
                 async move {
                     let result = timeout(
-                        Duration::from_secs(30),
+                        SEMANTIC_TIMEOUT,
                         semantic_validate_section(page, section, labels, config, ollama, true),
                     )
                     .await
-                    .unwrap_or_else(|_| SemanticDecision::Unavailable("Semantic validation timeout setelah 30 detik.".to_string()));
+                    .unwrap_or_else(|_| SemanticDecision::Unavailable(format!(
+                        "timeout setelah {} detik (model lambat atau belum termuat di Ollama)",
+                        SEMANTIC_TIMEOUT.as_secs()
+                    )));
                     (idx, result)
                 }
             })
@@ -1528,7 +1620,7 @@ async fn validate_sit(
     for (idx, (section, _labels, title, recommendation)) in checks.iter().copied().enumerate() {
         let (missing, invalid_values) = &section_missing[idx];
         let semantic = &semantics[idx];
-        if matches!(semantic, SemanticDecision::Unavailable(_)) && !*semantic_warning_added {
+        if let (SemanticDecision::Unavailable(reason), false) = (semantic, *semantic_warning_added) {
             *semantic_warning_added = true;
             add_finding_ext(
                 summary,
@@ -1537,8 +1629,8 @@ async fn validate_sit(
                 "WARNING",
                 "Medium",
                 "AI semantic validation skipped",
-                "Ollama tidak tersedia atau tidak mengembalikan respons valid. Review tetap dilanjutkan dengan rule deterministik dan guard value sederhana.",
-                "Nyalakan Ollama untuk validasi konteks isi yang lebih akurat.",
+                format!("Semantic validation tidak berjalan: {reason}. Review tetap dilanjutkan dengan rule deterministik dan guard value sederhana."),
+                "Periksa model dan endpoint Ollama di Settings, lalu jalankan review ulang.",
                 None,
                 None,
                 None,
@@ -1719,7 +1811,7 @@ fn collect_scenario_capture_sit_pages<'a>(
         .zip(page_types.iter())
         .filter(|(_, document_type)| document_type.as_str() == "SIT")
         .map(|(page, _)| page)
-        .filter(|page| is_scenario_capture_sit_title(&page.title))
+        .filter(|page| is_scenario_capture_sit_title(&page.title) && !is_test_garansi_page(&page.title))
         .collect();
     let candidate_ids: HashSet<&str> = candidates
         .iter()
@@ -2366,6 +2458,9 @@ fn validate_scenario_capture_tables(
     }
 }
 
+/// A local model may need to load into memory first, so 30s was too short.
+const SEMANTIC_TIMEOUT: Duration = Duration::from_secs(120);
+
 async fn semantic_validate_section(
     page: &PageData,
     section: &str,
@@ -2394,22 +2489,32 @@ async fn semantic_validate_section(
         .ollama
         .extraction_model
         .as_deref()
-        .filter(|model| !model.trim().is_empty())
-        .unwrap_or(config.ollama.model.as_str());
+        .map(str::trim)
+        .filter(|model| !model.is_empty())
+        .unwrap_or(config.ollama.model.trim());
+    if model.is_empty() {
+        return SemanticDecision::Unavailable(crate::models::app_config::NO_MODEL_MSG.to_string());
+    }
     let client = ollama.client_for(&config.ollama.endpoint, model).await;
     let prompt = semantic_validation_prompt(section, labels, &section_text);
-    let Some(raw) = client
-        .generate_text(&prompt, true, Some(0.05), Some(model))
+    // Keep the real cause (model + HTTP status / transport error) instead of a generic message.
+    let raw = match client
+        .generate_text_result(&prompt, true, Some(0.05), Some(model), None)
         .await
-    else {
-        return SemanticDecision::Unavailable(
-            "Ollama tidak mengembalikan hasil semantic validation.".to_string(),
-        );
+    {
+        Ok(raw) => raw,
+        Err(e) => {
+            return SemanticDecision::Unavailable(format!(
+                "model '{model}': {}",
+                e.trim_start_matches("[OllamaClient] ")
+            ));
+        }
     };
     let Some(value) = extract_json_block(&raw) else {
-        return SemanticDecision::Unavailable(
-            "Respons semantic validation bukan JSON valid.".to_string(),
-        );
+        let head: String = raw.chars().take(80).collect();
+        return SemanticDecision::Unavailable(format!(
+            "model '{model}' membalas bukan JSON valid (awal balasan: {head:?})"
+        ));
     };
     let is_valid = value["isValid"].as_bool().unwrap_or(false);
     let confidence = value["confidence"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
@@ -2454,13 +2559,14 @@ async fn semantic_validate_section(
 fn semantic_validation_prompt(section: &str, labels: &[&str], section_text: &str) -> String {
     let snippet: String = section_text.chars().take(5000).collect();
     format!(
-        "{}\n{}\n{}\n{}\n{}\n{}\n\n{}\n{}",
+        "{}\n{}\n{}\n{}\n{}\nSection: {}; Required labels: {}\n\n{}\n{}",
         "Anda adalah QA documentation reviewer.",
         "Nilai apakah isi section Confluence benar-benar relevan dengan konteks field SIT, bukan sekadar ada labelnya.",
         "Balas HANYA JSON: {\"isValid\":true|false,\"confidence\":0.0-1.0,\"reason\":\"...\",\"evidence\":\"kutipan singkat dari input\"}.",
         "Tandai false bila isi field asal/gibberish/placeholder seperti ABCD, test, lorem ipsum, N/A tanpa alasan, atau tidak menjawab konteks label.",
         "Jika section berisi referensi Jira (token '[Jira: ...]' atau '[Jira JQL: ...]') atau link Confluence, anggap valid karena menunjukkan keterkaitan traceability/testExecution.",
-        format!("Section: {section}; Required labels: {}", labels.join(", ")),
+        section,
+        labels.join(", "),
         "=== SECTION TEXT ===",
         snippet
     )
@@ -2625,6 +2731,7 @@ fn is_suspicious_value(value: &str) -> bool {
     false
 }
 
+#[allow(clippy::too_many_arguments)] // one argument per field; a struct would be a refactor, not a lint fix
 fn add_weighted(
     summary: &mut ReviewSummary,
     score: &mut Score,
@@ -3042,6 +3149,7 @@ fn score_to_percent(score: Score) -> u32 {
     }
 }
 
+#[allow(clippy::too_many_arguments)] // one argument per field; a struct would be a refactor, not a lint fix
 fn add_finding(
     summary: &mut ReviewSummary,
     document_type: &str,
@@ -3075,6 +3183,7 @@ fn add_finding(
     );
 }
 
+#[allow(clippy::too_many_arguments)] // one argument per field; a struct would be a refactor, not a lint fix
 fn add_finding_ext(
     summary: &mut ReviewSummary,
     document_type: &str,
@@ -3178,6 +3287,95 @@ mod tests {
                 None
             }
         }
+    }
+
+    async fn run_semantic(
+        model: &str,
+        handler: crate::services::ollama::embed_tests::Handler,
+    ) -> (super::SemanticDecision, crate::services::ollama::embed_tests::Seen) {
+        let (endpoint, seen) = crate::services::ollama::embed_tests::mock_ollama(handler).await;
+        let mut config = AppConfig::default();
+        config.ollama.endpoint = endpoint;
+        config.ollama.model = model.to_string();
+        let page = page_data(serde_json::json!({
+            "id": "9",
+            "title": "SIT",
+            "body": { "storage": { "value": "<p>Test objective: memastikan referral URL tersimpan benar saat login</p>" }, "view": { "value": "" } }
+        })).unwrap();
+        let service = crate::services::ollama::OllamaService::new();
+        let decision = super::semantic_validate_section(&page, "Test Plan", &["test objective"], &config, Some(&service), true).await;
+        (decision, seen)
+    }
+
+    #[tokio::test]
+    async fn semantic_validation_accepts_fenced_json_reply() {
+        let reply = "```json\n{\"isValid\":true,\"confidence\":0.9,\"reason\":\"relevan\",\"evidence\":\"referral\"}\n```";
+        let handler: crate::services::ollama::embed_tests::Handler = std::sync::Arc::new(move |_, _| {
+            (200, serde_json::json!({ "response": reply }).to_string())
+        });
+        let (decision, seen) = run_semantic("user-model:1b", handler).await;
+        assert!(matches!(decision, super::SemanticDecision::Valid { .. }), "{decision:?}");
+        assert_eq!(seen.lock().unwrap()[0].1["model"], "user-model:1b");
+    }
+
+    #[tokio::test]
+    async fn semantic_validation_empty_model_sends_nothing_and_says_so() {
+        let handler: crate::services::ollama::embed_tests::Handler =
+            std::sync::Arc::new(|_, _| (200, "{}".to_string()));
+        let (decision, seen) = run_semantic("  ", handler).await;
+        let super::SemanticDecision::Unavailable(reason) = decision else { panic!("expected Unavailable") };
+        assert!(reason.contains("Settings"), "{reason}");
+        assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn semantic_validation_reports_model_and_real_error() {
+        let missing: crate::services::ollama::embed_tests::Handler = std::sync::Arc::new(|_, _| {
+            (404, r#"{"error":"model 'user-model:1b' not found"}"#.to_string())
+        });
+        let (decision, _) = run_semantic("user-model:1b", missing).await;
+        let super::SemanticDecision::Unavailable(reason) = decision else { panic!("expected Unavailable") };
+        assert!(reason.contains("'user-model:1b'") && reason.contains("ollama pull"), "{reason}");
+
+        let not_json: crate::services::ollama::embed_tests::Handler = std::sync::Arc::new(|_, _| {
+            (200, serde_json::json!({ "response": "maaf, saya tidak bisa" }).to_string())
+        });
+        let (decision, _) = run_semantic("user-model:1b", not_json).await;
+        let super::SemanticDecision::Unavailable(reason) = decision else { panic!("expected Unavailable") };
+        assert!(reason.contains("'user-model:1b'") && reason.contains("bukan JSON"), "{reason}");
+    }
+
+    fn sit_page(id: &str, title: &str) -> super::PageData {
+        page_data(serde_json::json!({
+            "id": id, "title": title, "ancestors": [],
+            "body": { "storage": { "value": "<p>x</p>" } }
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn test_garansi_scenario_and_capture_pages_are_skipped_but_normal_ones_kept() {
+        // Real titles in the CDA space (pages 2135874001, 2142568970), plus case/space variants.
+        let titles = [
+            "01-01-03. CCEDUR Scenario Detail & Screen Capture Test Garansi Perbaikan After Deployment",
+            "01-01-04. CCEDUR Scenario Detail & Screen Capture TEST  GARANSI Perbaikan After Deployment - Rollback",
+        ];
+        for title in titles {
+            assert!(super::is_test_garansi_page(title), "{title}");
+        }
+        assert!(super::is_test_garansi_page("Screen Capture UAT test   garansi"));
+        let normal = "01-01-01. CCEDUR Scenario Detail & Screen Capture SIT";
+        assert!(!super::is_test_garansi_page(normal));
+        // 'Test Garansi' alone, without Scenario Detail / Screen Capture, is not this rule.
+        assert!(!super::is_test_garansi_page("Test Garansi Summary"));
+
+        let pages = vec![sit_page("1", normal), sit_page("2", titles[0]), sit_page("3", titles[1])];
+        let types = vec!["SIT".to_string(); 3];
+        let got: Vec<&str> = collect_scenario_capture_sit_pages(&pages, &types).iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(got, vec!["1"]);
+        // Only Garansi pages present: nothing collected and nothing to flag as missing.
+        let only = &pages[1..];
+        assert!(collect_scenario_capture_sit_pages(only, &types[1..]).is_empty());
     }
 
     #[test]
@@ -3384,7 +3582,7 @@ mod tests {
 
         let html = r#"<table><tr><td><strong>System Design</strong></td><td><a href="https://confluence.example/pages/123">CR260205_System Design</a></td></tr></table>"#;
         assert_eq!(
-            extract_tmp_link(&html, &["system design"]).as_deref(),
+            extract_tmp_link(html, &["system design"]).as_deref(),
             Some("https://confluence.example/pages/123")
         );
     }
@@ -3404,7 +3602,7 @@ mod tests {
             CCEDUR-180
         </ac:parameter></ac:structured-macro></td></tr></table>"#;
         assert_eq!(
-            extract_tmp_link(&html, &["jira"]).as_deref(),
+            extract_tmp_link(html, &["jira"]).as_deref(),
             Some("CCEDUR-180")
         );
     }
@@ -3510,7 +3708,7 @@ mod tests {
     fn extracts_sit_test_level_jira_link_from_jira_macro() {
         let html = r#"<table><tr><td><strong>Test Level / Test Types *</strong></td><td><p>Functional (SIT)</p><ac:structured-macro ac:name="jira"><ac:parameter ac:name="key">CCEDUR-180</ac:parameter></ac:structured-macro></td></tr></table>"#;
         assert_eq!(
-            extract_sit_jira_link(&html, &["test level", "test types"]).as_deref(),
+            extract_sit_jira_link(html, &["test level", "test types"]).as_deref(),
             Some("CCEDUR-180")
         );
     }
@@ -3519,7 +3717,7 @@ mod tests {
     fn extracts_sit_test_level_jira_link_from_data_jira_key() {
         let html = r#"<table><tr><td>Test Level / Test Types *</td><td><span class="jira-issue" data-jira-key="CCEDUR-191"><a href="/browse/CCEDUR-191">CCEDUR-191</a></span></td></tr></table>"#;
         assert_eq!(
-            extract_sit_jira_link(&html, &["test level", "test types"]).as_deref(),
+            extract_sit_jira_link(html, &["test level", "test types"]).as_deref(),
             Some("CCEDUR-191")
         );
     }
@@ -3528,7 +3726,7 @@ mod tests {
     fn sit_test_level_returns_none_when_label_missing() {
         let html = r#"<table><tr><td>Other Field</td><td><ac:structured-macro ac:name="jira"><ac:parameter ac:name="key">CCEDUR-180</ac:parameter></ac:structured-macro></td></tr></table>"#;
         assert_eq!(
-            extract_sit_jira_link(&html, &["test level", "test types"]),
+            extract_sit_jira_link(html, &["test level", "test types"]),
             None
         );
     }
@@ -3541,7 +3739,7 @@ mod tests {
             <tr><td>Test Execution</td><td><ac:structured-macro ac:name="jira"><ac:parameter ac:name="key">CCEDUR-180</ac:parameter></ac:structured-macro></td></tr>
         </table>"#;
         assert_eq!(
-            extract_sit_jira_link(&html, &["test level", "test types"]).as_deref(),
+            extract_sit_jira_link(html, &["test level", "test types"]).as_deref(),
             Some("CCEDUR-173")
         );
     }
@@ -3715,7 +3913,7 @@ mod tests {
                 i
             )
         };
-        let one: String = (1..=4).map(|i| make_table(i)).collect::<Vec<_>>().join("");
+        let one: String = (1..=4).map(make_table).collect::<Vec<_>>().join("");
         let storage = one.clone();
         let view = one
             .replace("image.png", "view-copy.png")

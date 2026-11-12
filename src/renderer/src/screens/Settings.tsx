@@ -1,5 +1,6 @@
 import React from "react";
 import { useApp } from "../context/AppContext";
+import { isModelInstalled, modelChoices } from "@shared/types";
 
 import jiraIcon from "../assets/jira.png";
 import confluenceIcon from "../assets/confluence.png";
@@ -452,14 +453,29 @@ export default function Settings() {
                   >
                     {modelsLoading ? (
                       <option>Loading models...</option>
-                    ) : ollamaModels.length > 0 ? (
-                      ollamaModels.map((model) => (
-                        <option key={model} value={model}>{model}</option>
-                      ))
                     ) : (
-                      <option value="">No models detected. Check Ollama status.</option>
+                      <>
+                        {/* Show exactly the saved value; empty means not chosen yet. */}
+                        {!config.ollama.model && <option value="">-- pilih model --</option>}
+                        {modelChoices(ollamaModels, config.ollama.model).map((c) => (
+                          <option key={c.value} value={c.value}>{c.label}</option>
+                        ))}
+                        {ollamaModels.length === 0 && !config.ollama.model && (
+                          <option value="" disabled>No models detected. Check Ollama status.</option>
+                        )}
+                      </>
                     )}
                   </select>
+                  {!modelsLoading && !config.ollama.model && (
+                    <small style={{ color: "var(--error, #b3261e)" }}>
+                      Belum ada model dipilih. Pilih model yang terpasang di Ollama, lalu simpan.
+                    </small>
+                  )}
+                  {!modelsLoading && config.ollama.model && ollamaModels.length > 0 && !isModelInstalled(ollamaModels, config.ollama.model) && (
+                    <small style={{ color: "var(--error, #b3261e)" }}>
+                      Model "{config.ollama.model}" is not installed in Ollama. Run <code>ollama pull {config.ollama.model}</code> or pick another model here.
+                    </small>
+                  )}
                 </label>
                 <label>
                   <span>Local API Endpoint</span>
@@ -488,8 +504,8 @@ export default function Settings() {
                       disabled={modelsLoading}
                     >
                       <option value="">Use Active Model</option>
-                      {ollamaModels.map((model) => (
-                        <option key={model} value={model}>{model}</option>
+                      {modelChoices(ollamaModels, config.ollama.jqlModel || "").map((c) => (
+                        <option key={c.value} value={c.value}>{c.label}</option>
                       ))}
                     </select>
                   </label>
@@ -503,8 +519,8 @@ export default function Settings() {
                       disabled={modelsLoading}
                     >
                       <option value="">Use Active Model</option>
-                      {ollamaModels.map((model) => (
-                        <option key={model} value={model}>{model}</option>
+                      {modelChoices(ollamaModels, config.ollama.chatModel || "").map((c) => (
+                        <option key={c.value} value={c.value}>{c.label}</option>
                       ))}
                     </select>
                   </label>
@@ -520,8 +536,8 @@ export default function Settings() {
                       disabled={modelsLoading}
                     >
                       <option value="">Use Active Model</option>
-                      {ollamaModels.map((model) => (
-                        <option key={model} value={model}>{model}</option>
+                      {modelChoices(ollamaModels, config.ollama.extractionModel || "").map((c) => (
+                        <option key={c.value} value={c.value}>{c.label}</option>
                       ))}
                     </select>
                   </label>
@@ -536,12 +552,29 @@ export default function Settings() {
                       value={config.ollama.defectEmbeddingModel || ""}
                       disabled={modelsLoading}
                     >
-                      <option value="">Use Active Model</option>
-                      {ollamaModels.map((model) => (
-                        <option key={model} value={model}>{model}</option>
+                      <option value="">Use RAG Embedding Model</option>
+                      {modelChoices(ollamaModels, config.ollama.defectEmbeddingModel || "").map((c) => (
+                        <option key={c.value} value={c.value}>{c.label}</option>
                       ))}
                     </select>
                   </label>
+                  {config.rag && (
+                    <label>
+                      <span>RAG Embedding Model</span>
+                      <select
+                        onChange={(event) =>
+                          setConfig({ ...config, rag: { ...config.rag!, embeddingModel: event.target.value } })
+                        }
+                        value={config.rag.embeddingModel}
+                        disabled={modelsLoading}
+                      >
+                        <option value="">-- pilih model --</option>
+                        {modelChoices(ollamaModels, config.rag.embeddingModel).map((c) => (
+                          <option key={c.value} value={c.value}>{c.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                 </div>
               </div>
             </div>
@@ -720,7 +753,7 @@ export default function Settings() {
               <span className="material-symbols" style={{ color: "var(--warning)", fontSize: 24 }}>warning</span>
               <div>
                 <strong>Ollama diperlukan</strong>
-                <p className="text-body-sm" style={{ margin: 0, opacity: 0.8 }}>Embedding model memerlukan Ollama. Pastikan Ollama berjalan dan model <code>nomic-embed-text</code> sudah di-pull.</p>
+                <p className="text-body-sm" style={{ margin: 0, opacity: 0.8 }}>Embedding model memerlukan Ollama. Pastikan Ollama berjalan dan model embedding sudah dipilih di Local AI Configuration.</p>
               </div>
             </div>
           )}
@@ -748,6 +781,16 @@ export default function Settings() {
               <div className="text-body-sm" style={{ opacity: 0.7 }}>Bitbucket PR Cache ({ragStats?.bitbucketChunks ?? 0} chunks)</div>
             </div>
           </div>
+
+          {/* Stale index warning */}
+          {ragStats && ragStats.staleChunks > 0 && (
+            <div className="surface-card" style={{ padding: 16, marginBottom: 24, borderLeft: "4px solid var(--warning)", display: "flex", gap: 12, alignItems: "center" }}>
+              <span className="material-symbols" style={{ color: "var(--warning)", fontSize: 24 }}>warning</span>
+              <p className="text-body-sm" style={{ margin: 0 }}>
+                {ragStats.staleChunks} chunk Confluence/Jira diindeks dengan model embedding lama dan tidak dipakai untuk pencarian. Jalankan indeks ulang agar memakai <code>{ragStats.embeddingModel}</code>.
+              </p>
+            </div>
+          )}
 
           {/* Last sync info */}
           {ragStats && (ragStats.lastConfluenceSync || ragStats.lastJiraSync || ragStats.lastBitbucketSync) && (
@@ -873,7 +916,7 @@ export default function Settings() {
               </h3>
               <div className="text-body-sm" style={{ lineHeight: 1.8, opacity: 0.8 }}>
                 <p style={{ margin: "0 0 8px" }}><strong>1.</strong> Dokumen dari Confluence/Jira diambil dan dipecah menjadi potongan teks kecil (chunks).</p>
-                <p style={{ margin: "0 0 8px" }}><strong>2.</strong> Setiap chunk diubah menjadi vector embedding menggunakan model <code>nomic-embed-text</code> via Ollama.</p>
+                <p style={{ margin: "0 0 8px" }}><strong>2.</strong> Setiap chunk diubah menjadi vector embedding menggunakan model embedding yang dipilih di Local AI Configuration via Ollama.</p>
                 <p style={{ margin: "0 0 8px" }}><strong>3.</strong> Saat Anda bertanya di Chat Assistant, pertanyaan dicocokkan dengan chunks yang paling relevan.</p>
                 <p style={{ margin: 0 }}><strong>4.</strong> Chunks relevan dikirim bersama pertanyaan ke model AI untuk menghasilkan jawaban yang akurat.</p>
               </div>
@@ -929,7 +972,7 @@ export default function Settings() {
           <div className="surface-card" style={{ padding: 20, marginTop: 24, display: "flex", gap: 12, alignItems: "flex-start" }}>
             <span className="material-symbols" style={{ fontSize: 20, color: "var(--primary)", flexShrink: 0 }}>lightbulb</span>
             <div className="text-body-sm" style={{ opacity: 0.7, lineHeight: 1.6 }}>
-              <strong>Prerequisite:</strong> Pastikan model embedding sudah tersedia di Ollama Anda dengan running <code>ollama pull nomic-embed-text</code>.
+              <strong>Prerequisite:</strong> Pilih model embedding yang sudah terpasang di Ollama pada Local AI Configuration.
               Setelah Knowledge Base terisi, Chat Assistant akan otomatis menggunakan konteks dari knowledge base untuk menjawab pertanyaan Anda.
             </div>
           </div>

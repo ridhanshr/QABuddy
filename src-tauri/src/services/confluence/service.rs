@@ -54,6 +54,11 @@ impl ConfluenceService {
         self.client(config).list_child_pages(page_id).await
     }
 
+    /// Direct children as `(id, title)`, without bodies.
+    pub async fn list_child_titles(&self, config: &ConfluenceConfig, page_id: &str) -> Result<Vec<(String, String)>> {
+        self.client(config).list_child_titles(page_id).await
+    }
+
     /// List pages for a space key or ancestor/page id. Used by RAG indexing.
     pub async fn list_pages(
         &self,
@@ -199,7 +204,7 @@ impl ConfluenceService {
         let label = match result.trim().to_uppercase().as_str() {
             "PASS" | "PASSED" => "Passed",
             "FAIL" | "FAILED" => "Failed",
-            other if other.is_empty() => "",
+            "" => "",
             _ => result.trim(),
         };
         if label.is_empty() {
@@ -371,11 +376,7 @@ impl ConfluenceService {
                     } else if !fun_key.is_empty() {
                         // No composite match — this table belongs to a different sub-section
                         None
-                    } else if let Some(e) = by_tc.get(&tc_key) {
-                        Some(*e)
-                    } else {
-                        None
-                    }
+                    } else { by_tc.get(&tc_key).copied() }
                 }
             };
             let Some(entry) = entry else { continue };
@@ -1891,7 +1892,7 @@ fn is_vertical_table(body: &str) -> bool {
             .captures_iter(&row_cap[1])
             .map(|c| normalise_field_label(&c[1]))
             .collect();
-        if cells.len() >= 1 {
+        if !cells.is_empty() {
             checked += 1;
             let label = cells[0].as_str();
             if known.iter().any(|k| label.contains(k)) {
@@ -2244,11 +2245,8 @@ fn normalise_header(raw: &str) -> String {
     s.replace("test case no", "testcase")
         .replace("testcase no", "testcase")
         .replace("function name", "function")
-        .replace("scenario", "scenario")
-        .replace("steps", "steps")
         .replace("test steps", "steps")
         .replace("expected result", "expected")
-        .replace("expected", "expected")
 }
 
 fn build_entry(
@@ -2330,13 +2328,7 @@ fn build_entry(
 fn strip_inner_tags(raw: &str) -> String {
     let re = regex::Regex::new(r"(?is)<[^>]+>").unwrap();
     let ws = regex::Regex::new(r"\s+").unwrap();
-    let decoded = raw
-        .replace("&nbsp;", " ")
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'");
+    let decoded = crate::services::text_utils::decode_entities(raw);
     let stripped = re.replace_all(&decoded, " ");
     ws.replace_all(stripped.trim(), " ").to_string()
 }

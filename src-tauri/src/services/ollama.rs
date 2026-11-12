@@ -14,11 +14,24 @@ use crate::models::chat::ChatHistoryMessage;
 use crate::services::error::{Result, ServiceError};
 use crate::services::http::normalize_url;
 use crate::services::prompts;
+use crate::services::rag::{embedding_prompt, EmbedTask};
 use crate::services::text_utils::{chunk_content, deduplicate_test_cases};
 
 const DEFAULT_TIMEOUT_SECS: u64 = 5;
 const GENERATE_TIMEOUT_SECS: u64 = 600;
+/// Texts per `/api/embed` request.
+const EMBED_BATCH_SIZE: usize = 16;
 
+/// Error text for a non-success Ollama reply. A 404 "model not found" names the model
+/// and tells the user how to fix it; nothing falls back to another model.
+pub fn http_error_message(endpoint: &str, status: reqwest::StatusCode, model: &str, body: &str) -> String {
+    if status == reqwest::StatusCode::NOT_FOUND && body.to_ascii_lowercase().contains("not found") {
+        return format!(
+            "[OllamaClient] Model '{model}' belum terpasang di Ollama. Jalankan `ollama pull {model}` atau pilih model lain di Settings. ({endpoint} HTTP {status}: {body})"
+        );
+    }
+    format!("[OllamaClient] {endpoint} returned HTTP {status} for model={model}: {body}")
+}
 /// Low-level client for the local Ollama REST API.
 #[derive(Clone)]
 pub struct OllamaClient {
@@ -57,6 +70,12 @@ struct ChatMessage {
 }
 
 #[derive(Debug, Deserialize)]
+struct EmbedBatchResponse {
+    #[serde(default)]
+    embeddings: Vec<Vec<f64>>,
+}
+
+#[derive(Debug, Deserialize)]
 struct EmbeddingsResponse {
     #[serde(default)]
     embedding: Vec<f64>,
@@ -77,6 +96,19 @@ impl OllamaClient {
 
     pub fn model(&self) -> &str {
         &self.model
+    }
+
+    /// The model for one call: the override if non-empty, else the client model. Empty means
+    /// the user has not chosen one in Settings, so no request is sent.
+    fn pick_model<'a>(&'a self, model_override: Option<&'a str>) -> std::result::Result<&'a str, String> {
+        let m = model_override
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+            .unwrap_or(self.model.trim());
+        if m.is_empty() {
+            return Err(crate::models::app_config::NO_MODEL_MSG.to_string());
+        }
+        Ok(m)
     }
 
     fn short_client(&self) -> Result<Client> {
@@ -156,18 +188,34 @@ impl OllamaClient {
         model_override: Option<&str>,
         num_ctx: Option<u32>,
     ) -> Option<String> {
-        let client = match self.long_client() {
-            Ok(c) => c,
-            Err(e) => {
-                let msg = format!("[OllamaClient] Failed to create HTTP client: {e}");
-                log::warn!("{msg}");
-                eprintln!("{msg}");
-                return None;
-            }
+        self.generate_text_result(prompt, json_format, temperature, model_override, num_ctx)
+            .await
+            .ok()
+    }
+
+    /// Like [`generate_text_with_ctx`](Self::generate_text_with_ctx) but returns the
+    /// real cause on failure, e.g. the "model not installed" message of
+    /// [`http_error_message`].
+    pub async fn generate_text_result(
+        &self,
+        prompt: &str,
+        json_format: bool,
+        temperature: Option<f64>,
+        model_override: Option<&str>,
+        num_ctx: Option<u32>,
+    ) -> std::result::Result<String, String> {
+        let fail = |msg: String| {
+            log::warn!("{msg}");
+            eprintln!("{msg}");
+            msg
         };
+        let client = self
+            .long_client()
+            .map_err(|e| fail(format!("[OllamaClient] Failed to create HTTP client: {e}")))?;
         let ctx = num_ctx.unwrap_or(8192);
+        let model = self.pick_model(model_override).map_err(fail)?;
         let mut body = serde_json::json!({
-            "model": model_override.unwrap_or(&self.model),
+            "model": model,
             "prompt": prompt,
             "stream": false,
             "num_ctx": ctx,
@@ -180,43 +228,31 @@ impl OllamaClient {
             body["temperature"] = serde_json::json!(t);
         }
         let url = format!("{}/api/generate", self.endpoint);
-        let resp = match client.post(&url).json(&body).send().await {
-            Ok(r) => r,
-            Err(e) => {
-                let msg = format!("[OllamaClient] HTTP request failed: {e}");
-                log::warn!("{msg}");
-                eprintln!("{msg}");
-                return None;
-            }
-        };
+        let resp = client
+            .post(&url)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| fail(format!("[OllamaClient] HTTP request failed: {e}")))?;
         let status = resp.status();
         let body_text = resp.text().await.unwrap_or_default();
         if !status.is_success() {
-            let msg = format!("[OllamaClient] /api/generate returned HTTP {status}: {body_text}");
-            log::warn!("{msg}");
-            eprintln!("{msg}");
-            return None;
+            return Err(fail(http_error_message("/api/generate", status, model, &body_text)));
         }
         match serde_json::from_str::<GenerateResponse>(&body_text) {
             Ok(parsed) => {
                 let text = parsed.response.trim().to_string();
                 if text.is_empty() {
-                    None
+                    Err(fail(format!("[OllamaClient] model={model} returned an empty response")))
                 } else {
-                    Some(text)
+                    Ok(text)
                 }
             }
-            Err(e) => {
-                let msg = format!(
-                    "[OllamaClient] Failed to parse /api/generate response: {e}. Body: {body_text}"
-                );
-                log::warn!("{msg}");
-                eprintln!("{msg}");
-                None
-            }
+            Err(e) => Err(fail(format!(
+                "[OllamaClient] Failed to parse /api/generate response: {e}. Body: {body_text}"
+            ))),
         }
     }
-
     pub async fn chat(
         &self,
         system_prompt: &str,
@@ -272,6 +308,7 @@ impl OllamaClient {
     /// Returns `Err` with a descriptive message on transport/HTTP/parse
     /// failures so callers can surface the real cause instead of mistaking it
     /// for an empty model response.
+    #[allow(clippy::too_many_arguments)] // public signature kept so callers do not change
     pub async fn chat_json_schema(
         &self,
         system_prompt: &str,
@@ -294,6 +331,7 @@ impl OllamaClient {
         .await
     }
 
+    #[allow(clippy::too_many_arguments)] // mirrors chat_json_schema arguments
     async fn chat_inner(
         &self,
         system_prompt: &str,
@@ -304,7 +342,10 @@ impl OllamaClient {
         format: Option<serde_json::Value>,
         num_ctx: Option<u32>,
     ) -> std::result::Result<String, String> {
-        let modeled = model_override.unwrap_or(&self.model);
+        let modeled = self.pick_model(model_override).inspect_err(|m| {
+            eprintln!("{m}");
+            log::warn!("{m}");
+        })?;
         let url = format!("{}/api/chat", self.endpoint);
         let client = match self.long_client() {
             Ok(c) => c,
@@ -359,8 +400,7 @@ impl OllamaClient {
         let status = resp.status();
         let body_text = resp.text().await.unwrap_or_default();
         if !status.is_success() {
-            let msg =
-                format!("[OllamaClient] chat: HTTP {status} for model={modeled}: {body_text}");
+            let msg = http_error_message("/api/chat", status, modeled, &body_text);
             eprintln!("{msg}");
             log::warn!("{msg}");
             return Err(msg);
@@ -387,9 +427,10 @@ impl OllamaClient {
     }
 
     pub async fn embed(&self, text: &str, model_override: Option<&str>) -> Result<Vec<f64>> {
+        let model = self.pick_model(model_override).map_err(ServiceError::Api)?;
         let client = self.long_client()?;
         let body = serde_json::json!({
-            "model": model_override.unwrap_or(&self.model),
+            "model": model,
             "prompt": text,
         });
         let resp = client
@@ -400,6 +441,83 @@ impl OllamaClient {
             .map_err(ServiceError::from)?;
         let parsed: EmbeddingsResponse = resp.json().await.map_err(ServiceError::from)?;
         Ok(parsed.embedding)
+    }
+
+    /// Embed one text with the model's task prefix applied.
+    pub async fn embed_task(&self, text: &str, model: &str, task: EmbedTask) -> Result<Vec<f64>> {
+        let mut vectors = self.embed_batch(&[text.to_string()], model, task).await?;
+        vectors
+            .pop()
+            .ok_or_else(|| ServiceError::Api("Ollama tidak mengembalikan embedding.".into()))
+    }
+
+    /// Embed many texts with the model's task prefix applied, in batches via
+    /// `/api/embed`. Falls back to one `/api/embeddings` request per text on
+    /// Ollama versions without the batch endpoint. Fails if the model is not
+    /// installed or if any returned vector is missing or empty (an empty vector
+    /// would otherwise be stored and silently never match).
+    pub async fn embed_batch(
+        &self,
+        texts: &[String],
+        model: &str,
+        task: EmbedTask,
+    ) -> Result<Vec<Vec<f64>>> {
+        let model = self.pick_model(Some(model)).map_err(ServiceError::Api)?;
+        let mut out: Vec<Vec<f64>> = Vec::with_capacity(texts.len());
+        for group in texts.chunks(EMBED_BATCH_SIZE) {
+            let inputs: Vec<String> = group
+                .iter()
+                .map(|t| embedding_prompt(model, task, t))
+                .collect();
+            match self.post_embed(&inputs, model).await? {
+                Some(vectors) => out.extend(vectors),
+                None => {
+                    for input in &inputs {
+                        out.push(self.embed(input, Some(model)).await?);
+                    }
+                }
+            }
+        }
+        if out.len() != texts.len() || out.iter().any(|v| v.is_empty()) {
+            return Err(ServiceError::Api(format!(
+                "Ollama mengembalikan {} embedding (valid: {}) untuk {} teks dengan model {model}.",
+                out.len(),
+                out.iter().filter(|v| !v.is_empty()).count(),
+                texts.len()
+            )));
+        }
+        Ok(out)
+    }
+
+    /// POST `/api/embed`. `Ok(None)` means the endpoint does not exist.
+    async fn post_embed(&self, inputs: &[String], model: &str) -> Result<Option<Vec<Vec<f64>>>> {
+        let client = self.long_client()?;
+        let resp = client
+            .post(format!("{}/api/embed", self.endpoint))
+            .json(&serde_json::json!({ "model": model, "input": inputs, "keep_alive": "10m" }))
+            .send()
+            .await
+            .map_err(ServiceError::from)?;
+        let status = resp.status();
+        if status.is_success() {
+            let parsed: EmbedBatchResponse = resp.json().await.map_err(ServiceError::from)?;
+            return Ok(Some(parsed.embeddings));
+        }
+        let body = resp.text().await.unwrap_or_default();
+        let lower = body.to_lowercase();
+        if status == reqwest::StatusCode::NOT_FOUND {
+            // Ollama answers 404 both for an unknown model and for an unknown route.
+            if lower.contains("model") && lower.contains("not found") {
+                return Err(ServiceError::Api(format!(
+                    "Model embedding '{model}' belum terpasang di Ollama. Jalankan: ollama pull {model}"
+                )));
+            }
+            return Ok(None);
+        }
+        Err(ServiceError::Api(format!(
+            "Ollama /api/embed gagal ({status}): {}",
+            body.chars().take(200).collect::<String>()
+        )))
     }
 }
 
@@ -455,13 +573,7 @@ impl OllamaService {
                 };
                 field.filter(|s| !s.is_empty())
             })
-            .unwrap_or_else(|| {
-                if config.model.is_empty() {
-                    "qwen2.5:7b".to_string()
-                } else {
-                    config.model.clone()
-                }
-            })
+            .unwrap_or_else(|| config.model.trim().to_string())
     }
 
     pub async fn polish_bug_report(
@@ -869,7 +981,7 @@ fn fallback_test_cases(
 
     let mut scored: Vec<(String, f64)> = Vec::new();
     for (i, sentence) in body_text
-        .split(|c: char| c == '.' || c == '?' || c == '!')
+        .split(['.', '?', '!'])
         .map(|s| s.trim())
         .filter(|s| s.len() > 20)
         .enumerate()
@@ -994,5 +1106,236 @@ mod tests {
         let supported =
             filter_supported_test_cases(parsed, "User can login with a valid password.");
         assert!(supported.is_empty());
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod embed_tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    pub(crate) type Handler = Arc<dyn Fn(&str, &serde_json::Value) -> (u16, String) + Send + Sync>;
+    pub(crate) type Seen = Arc<Mutex<Vec<(String, serde_json::Value)>>>;
+
+    /// Minimal local HTTP server standing in for Ollama. Returns its base URL and
+    /// the list of (path, JSON body) requests it received, in order.
+    pub(crate) async fn mock_ollama(handler: Handler) -> (String, Seen) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let seen: Seen = Arc::new(Mutex::new(Vec::new()));
+        let seen_task = seen.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else { break };
+                let handler = handler.clone();
+                let seen = seen_task.clone();
+                tokio::spawn(async move {
+                    let mut buf: Vec<u8> = Vec::new();
+                    let mut tmp = [0u8; 4096];
+                    let (path, body) = loop {
+                        let n = match sock.read(&mut tmp).await {
+                            Ok(0) | Err(_) => return,
+                            Ok(n) => n,
+                        };
+                        buf.extend_from_slice(&tmp[..n]);
+                        let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") else { continue };
+                        let head = String::from_utf8_lossy(&buf[..pos]).to_string();
+                        let len = head
+                            .lines()
+                            .find_map(|l| {
+                                l.to_ascii_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                            })
+                            .unwrap_or(0);
+                        let start = pos + 4;
+                        while buf.len() < start + len {
+                            let n = match sock.read(&mut tmp).await {
+                                Ok(0) | Err(_) => return,
+                                Ok(n) => n,
+                            };
+                            buf.extend_from_slice(&tmp[..n]);
+                        }
+                        let path = head
+                            .lines()
+                            .next()
+                            .unwrap_or("")
+                            .split_whitespace()
+                            .nth(1)
+                            .unwrap_or("")
+                            .to_string();
+                        let json = serde_json::from_slice(&buf[start..start + len])
+                            .unwrap_or(serde_json::Value::Null);
+                        break (path, json);
+                    };
+                    let (status, payload) = handler(&path, &body);
+                    seen.lock().unwrap().push((path, body));
+                    let resp = format!(
+                        "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                        payload.len()
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.shutdown().await;
+                });
+            }
+        });
+        (format!("http://{addr}"), seen)
+    }
+
+    pub(crate) fn batch_handler() -> Handler {
+        Arc::new(|path, body| {
+            if path == "/api/embed" {
+                let n = body["input"].as_array().map(|a| a.len()).unwrap_or(0);
+                let vectors: Vec<Vec<f64>> = (0..n).map(|_| vec![0.1, 0.2]).collect();
+                (200, serde_json::json!({ "embeddings": vectors }).to_string())
+            } else {
+                (404, "404 page not found".to_string())
+            }
+        })
+    }
+
+    #[tokio::test]
+    async fn embed_batch_applies_prefix_and_splits_into_batches() {
+        let (endpoint, seen) = mock_ollama(batch_handler()).await;
+        let client = OllamaClient::new(&endpoint, "embeddinggemma");
+        let texts: Vec<String> = (0..20).map(|i| format!("chunk {i}")).collect();
+
+        let out = client
+            .embed_batch(&texts, "embeddinggemma", EmbedTask::Document)
+            .await
+            .unwrap();
+
+        assert_eq!(out.len(), 20);
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 2, "20 texts must be sent as 16 + 4");
+        assert_eq!(seen[0].0, "/api/embed");
+        assert_eq!(seen[0].1["input"].as_array().unwrap().len(), 16);
+        assert_eq!(seen[0].1["input"][0], "title: none | text: chunk 0");
+        assert_eq!(seen[1].1["input"].as_array().unwrap().len(), 4);
+    }
+
+    #[tokio::test]
+    async fn embed_task_uses_query_prefix() {
+        let (endpoint, seen) = mock_ollama(batch_handler()).await;
+        let client = OllamaClient::new(&endpoint, "embeddinggemma");
+        let v = client
+            .embed_task("risiko produk", "embeddinggemma", EmbedTask::Query)
+            .await
+            .unwrap();
+        assert_eq!(v, vec![0.1, 0.2]);
+        assert_eq!(
+            seen.lock().unwrap()[0].1["input"][0],
+            "task: search result | query: risiko produk"
+        );
+    }
+
+    #[tokio::test]
+    async fn embed_batch_falls_back_when_batch_endpoint_is_missing() {
+        let handler: Handler = Arc::new(|path, _| {
+            if path == "/api/embeddings" {
+                (200, r#"{"embedding":[1.0,2.0]}"#.to_string())
+            } else {
+                (404, "404 page not found".to_string())
+            }
+        });
+        let (endpoint, seen) = mock_ollama(handler).await;
+        let client = OllamaClient::new(&endpoint, "embeddinggemma");
+        let texts = vec!["a".to_string(), "b".to_string()];
+
+        let out = client
+            .embed_batch(&texts, "embeddinggemma", EmbedTask::Document)
+            .await
+            .unwrap();
+
+        assert_eq!(out, vec![vec![1.0, 2.0], vec![1.0, 2.0]]);
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen[0].0, "/api/embed");
+        assert_eq!(seen[1].0, "/api/embeddings");
+        assert_eq!(seen[1].1["prompt"], "title: none | text: a");
+    }
+
+    #[tokio::test]
+    async fn embed_batch_explains_missing_model() {
+        let handler: Handler = Arc::new(|_, _| {
+            (
+                404,
+                r#"{"error":"model \"embeddinggemma\" not found, try pulling it first"}"#.to_string(),
+            )
+        });
+        let (endpoint, _seen) = mock_ollama(handler).await;
+        let client = OllamaClient::new(&endpoint, "embeddinggemma");
+        let err = client
+            .embed_batch(&["x".to_string()], "embeddinggemma", EmbedTask::Document)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("ollama pull embeddinggemma"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn embed_batch_rejects_missing_or_empty_vectors() {
+        let handler: Handler = Arc::new(|_, _| (200, r#"{"embeddings":[]}"#.to_string()));
+        let (endpoint, _seen) = mock_ollama(handler).await;
+        let client = OllamaClient::new(&endpoint, "embeddinggemma");
+        let result = client
+            .embed_batch(&["x".to_string()], "embeddinggemma", EmbedTask::Document)
+            .await;
+        assert!(result.is_err());
+    }
+
+    #[tokio::test]
+    async fn missing_model_404_gives_clear_error_and_does_not_retry_another_model() {
+        let handler: Handler = Arc::new(|_, body| {
+            let m = body["model"].as_str().unwrap_or("");
+            (404, format!(r#"{{"error":"model '{m}' not found"}}"#))
+        });
+        let (endpoint, seen) = mock_ollama(handler).await;
+        let client = OllamaClient::new(&endpoint, "gemma3:4b-it-qat");
+        let err = client.generate_text_result("hi", false, None, None, None).await.unwrap_err();
+        assert!(err.contains("'gemma3:4b-it-qat'") && err.contains("ollama pull") && err.contains("Settings"), "{err}");
+        let err = client.chat_json("s", "u", &[], None, None).await.unwrap_err();
+        assert!(err.contains("ollama pull gemma3:4b-it-qat"), "{err}");
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 2);
+        assert!(seen.iter().all(|(_, b)| b["model"] == "gemma3:4b-it-qat"));
+    }
+
+    #[tokio::test]
+    async fn empty_model_sends_no_request_and_points_to_settings() {
+        let (endpoint, seen) = mock_ollama(batch_handler()).await;
+        for model in ["", "   "] {
+            let client = OllamaClient::new(&endpoint, model);
+            let e1 = client.generate_text_result("hi", false, None, None, None).await.unwrap_err();
+            let e2 = client.chat_json("s", "u", &[], None, None).await.unwrap_err();
+            let e3 = client.embed("x", None).await.unwrap_err().to_string();
+            let e4 = client.embed_batch(&["x".to_string()], model, EmbedTask::Query).await.unwrap_err().to_string();
+            for e in [e1, e2, e3, e4] {
+                assert!(e.contains("Settings"), "{e}");
+            }
+        }
+        assert!(seen.lock().unwrap().is_empty(), "no request may be sent");
+    }
+
+    #[tokio::test]
+    async fn service_calls_send_only_the_configured_model() {
+        let handler: Handler = Arc::new(|path, _| {
+            if path == "/api/chat" {
+                (200, r#"{"message":{"role":"assistant","content":"ok"}}"#.to_string())
+            } else {
+                (200, r#"{"response":"{\"jql\":\"project = QA\"}"}"#.to_string())
+            }
+        });
+        let (endpoint, seen) = mock_ollama(handler).await;
+        let mut cfg = crate::models::app_config::AppConfig::default().ollama;
+        cfg.endpoint = endpoint;
+        cfg.model = "my-model:1b".into();
+        let svc = OllamaService::new();
+        svc.generate_jql(&cfg, "bugs", "QA").await.unwrap();
+        svc.chat(&cfg, "sys", "hi", &[], None).await;
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 2);
+        assert!(seen.iter().all(|(_, b)| b["model"] == "my-model:1b"), "{seen:?}");
     }
 }

@@ -5,10 +5,10 @@ use crate::models::connection::{BugMetrics, ConfluencePageSummary, DashboardDige
 use crate::models::jira::{BugFormDraft, BugPreview, DefectCreateDraft};
 use crate::models::rag::RagSearchResult;
 use crate::services::prompts;
+use crate::services::rag::{EmbedTask, ScopedQuery};
 use crate::AppState;
 use tauri::{AppHandle, State};
 
-const CHAT_EMBEDDING_MODEL: &str = "nomic-embed-text";
 
 fn demo_dashboard() -> DashboardDigest {
     DashboardDigest {
@@ -328,18 +328,23 @@ async fn search_rag_context(
     if config.ollama.endpoint.trim().is_empty() {
         return Ok(Vec::new());
     }
-    let embedding = {
-        let ollama_service = state.ollama_service.lock().await;
-        let client = ollama_service
-            .client_for(&config.ollama.endpoint, CHAT_EMBEDDING_MODEL)
-            .await;
-        client
-            .embed(query, Some(CHAT_EMBEDDING_MODEL))
-            .await
-            .map_err(|e| e.to_string())?
-    };
+    let (client, embedding_model) = crate::commands::rag::embedding_client(state, config).await?;
+    let embedding = client
+        .embed_task(query, &embedding_model, EmbedTask::Query)
+        .await
+        .map_err(|e| e.to_string())?;
     let rag_service = state.rag_service.lock().await;
-    Ok(rag_service.search(&embedding, limit, source_filter))
+    // Confluence pages are indexed under their space key unless told otherwise.
+    let scope = ScopedQuery {
+        project_id: &config.confluence.space_key,
+        embedding_model: &embedding_model,
+        source: source_filter,
+        min_similarity: Some(config.rag.thresholds.min_similarity),
+        ..Default::default()
+    };
+    rag_service
+        .search_project(&embedding, limit, &scope)
+        .map_err(|e| e.to_string())
 }
 
 fn format_rag_context(results: &[RagSearchResult]) -> String {

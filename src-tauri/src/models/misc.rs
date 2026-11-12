@@ -156,6 +156,7 @@ pub struct ParseConfluenceEntrySummary {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[derive(Default)]
 pub struct UpdateInfo {
     pub update_available: bool,
     pub current_version: String,
@@ -168,20 +169,6 @@ pub struct UpdateInfo {
     pub error: Option<String>,
 }
 
-impl Default for UpdateInfo {
-    fn default() -> Self {
-        Self {
-            update_available: false,
-            current_version: String::new(),
-            latest_version: String::new(),
-            release_notes: String::new(),
-            url: String::new(),
-            published_at: String::new(),
-            checked_at: String::new(),
-            error: None,
-        }
-    }
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

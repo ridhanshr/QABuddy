@@ -349,6 +349,8 @@ impl BRDService {
         let table_re = regex::Regex::new(r"(?is)<table\b[^>]*>([\s\S]*?)</table>").unwrap();
         let row_re = regex::Regex::new(r"(?is)<tr\b[^>]*>([\s\S]*?)</tr>").unwrap();
         let cell_re = regex::Regex::new(r"(?is)<t[dh][^>]*>([\s\S]*?)</t[dh]>").unwrap();
+        let tag_re = regex::Regex::new(r"(?is)<[^>]+>").unwrap();
+        let ws = regex::Regex::new(r"\s+").unwrap();
 
         for table_cap in table_re.captures_iter(html) {
             let body = &table_cap[1];
@@ -360,8 +362,6 @@ impl BRDService {
                         .map(|c| {
                             let raw = &c[1];
                             // Strip inner HTML tags and decode entities
-                            let tag_re = regex::Regex::new(r"(?is)<[^>]+>").unwrap();
-                            let ws = regex::Regex::new(r"\s+").unwrap();
                             let cleaned = tag_re.replace_all(raw, " ");
                             let collapsed = ws.replace_all(&cleaned, " ");
                             collapsed.trim().to_string()
@@ -753,9 +753,8 @@ impl BRDService {
         // let the per-table row/header checks below pick the real one.
         let narrowed_tables = extract_tables(section_html);
         let mut candidate_tables = narrowed_tables.clone();
-        if fungsi_pos.is_some() {
+        if let Some(heading_pos) = fungsi_pos {
             let all_tables = extract_tables(s);
-            let heading_pos = fungsi_pos.unwrap();
             let already: std::collections::HashSet<&String> = narrowed_tables.iter().collect();
             // Prefer tables at/after the heading; fall back to any table at
             // all (in case byte offsets don't line up cleanly across scans).
@@ -800,7 +799,7 @@ impl BRDService {
 
             let Some(hdr_idx) = header_row_idx else {
                 eprintln!("[BRD Gen] Table skipped (no recognisable header in first 5 rows). Headers: {:?}",
-                    text_rows.get(0).map(|r| r.iter().take(5).collect::<Vec<_>>()));
+                    text_rows.first().map(|r| r.iter().take(5).collect::<Vec<_>>()));
                 continue;
             };
 
@@ -853,9 +852,7 @@ impl BRDService {
                 // Prefer the LAST substantive line (the actual feature description usually
                 // appears at the bottom of the cell, after "As a / I want" template lines)
                 let feature_name = feature_raw
-                    .lines()
-                    .filter(|l| !l.trim().is_empty() && !is_boilerplate(l))
-                    .last()
+                    .lines().rfind(|l| !l.trim().is_empty() && !is_boilerplate(l))
                     .or_else(|| feature_raw.lines().find(|l| !l.trim().is_empty()))
                     .unwrap_or(feature_raw.trim())
                     .trim()
@@ -1787,12 +1784,7 @@ Output HANYA raw JSON:
             .await
             .map_err(|e| ServiceError::Api(format!("JQL search failed: {e}")))?;
 
-        let embed_model = config
-            .ollama
-            .defect_embedding_model
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or(config.ollama.model.as_str());
+        let embed_model = config.defect_embed_model();
         let endpoint = &config.ollama.endpoint;
         eprintln!("[BRD SemanticSearch] endpoint={endpoint}, embed_model={embed_model}, query=\"{query}\"");
 
@@ -1902,12 +1894,7 @@ Output HANYA raw JSON:
 
         let jira = crate::services::jira::JiraService::new();
 
-        let embed_model = config
-            .ollama
-            .defect_embedding_model
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or(config.ollama.model.as_str());
+        let embed_model = config.defect_embed_model();
         let endpoint = &config.ollama.endpoint;
 
         let ollama_client = OllamaClient::new(endpoint, embed_model);

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+﻿import React, { useState } from "react";
 import logo from "./assets/logo.png";
 import { AppProvider, useApp } from "./context/AppContext";
 import Login from "./screens/Login";
@@ -13,7 +13,7 @@ import DailyUQA from "./screens/DailyUQA";
 import Logs from "./screens/Logs";
 import Settings from "./screens/Settings";
 import Documentation from "./screens/Documentation";
-import DocumentationReview from "./screens/DocumentationReview";
+import QaDocumentationHub from "./screens/QaDocumentationHub";
 import DefectRepository from "./screens/DefectRepository";
 import TestCycleManager from "./screens/TestCycleManager";
 import ProjectManagement from "./screens/ProjectManagement";
@@ -26,7 +26,7 @@ const primaryNavigation: NavItem[] = [
   { key: "documentation-sync", label: "Test Evidence Management", icon: "description", filledIcon: "description" },
   { key: "defect-repository", label: "Test Defect Management", icon: "inventory_2", filledIcon: "inventory_2" },
   { key: "daily-uqa", label: "Daily Activities", icon: "edit_note", filledIcon: "edit_note" },
-  { key: "document-review", label: "QA Document Review", icon: "fact_check", filledIcon: "fact_check" },
+  { key: "qa-documentation", label: "QA Documentation", icon: "fact_check", filledIcon: "fact_check" },
 ];
 
 const footerNavigation: NavItem[] = [
@@ -44,7 +44,7 @@ const screenHero: Record<string, { icon: string; title: string; description: str
   "documentation-sync": { icon: "description", title: "Test Evidence Management", description: "Review evidence dan sinkronkan hasil pengujian dengan Jira dan Confluence." },
   "defect-repository": { icon: "inventory_2", title: "Test Defect Management", description: "Cari, kelola, dan sinkronkan defect dari Jira." },
   "daily-uqa": { icon: "edit_note", title: "Daily Activities", description: "Pantau aktivitas UQA dan status pekerjaan harian." },
-  "document-review": { icon: "fact_check", title: "QA Document Review", description: "Validate document content, hierarchy, and Jira/Xray execution metrics." },
+  "qa-documentation": { icon: "fact_check", title: "QA Documentation", description: "Buat draft, review, cek coverage, telusuri versi, dan publikasikan dokumen QA dalam satu alur." },
   logs: { icon: "notifications", title: "Logs", description: "Lihat riwayat aktivitas dan hasil operasi QA Buddy." },
   settings: { icon: "settings", title: "Settings", description: "Atur koneksi, preferensi, dan integrasi workspace." },
   documentation: { icon: "menu_book", title: "Documentation", description: "Pelajari fitur dan alur kerja QA Buddy." },
@@ -298,7 +298,7 @@ function AppContent({ onLogout, loggedInUser, loggedInRole }: { onLogout: () => 
                 {activeView === "logs" && <Logs />}
                 {activeView === "settings" && <Settings />}
                 {activeView === "documentation" && <Documentation />}
-                {activeView === "document-review" && <DocumentationReview />}
+                              {activeView === "qa-documentation" && <QaDocumentationHub user={loggedInUser} />}
               </>
             )}
           </div>

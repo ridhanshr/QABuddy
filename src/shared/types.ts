@@ -1,4 +1,4 @@
-import { z } from "zod";
+﻿import { z } from "zod";
 
 export type AuthMode = "bearer" | "basic";
 export type ThemePreference = "light" | "dark" | "system";
@@ -16,6 +16,8 @@ export type ViewKey =
   | "settings"
   | "documentation"
   | "document-review"
+  | "qa-document-assistant"
+  | "qa-documentation"
   | "defect-repository"
   | "test-cycle-manager"
   | "project-management";
@@ -65,6 +67,31 @@ export interface BitbucketConfig extends AtlassianConnectionConfig {
   defaultRepoSlug?: string;
 }
 
+/** Ollama treats a name without a tag as `:latest`: `x` and `x:latest` are the same model. */
+export function sameOllamaModel(a: string, b: string): boolean {
+  const base = (n: string) => n.trim().replace(/:latest$/, "");
+  return base(a) === base(b);
+}
+
+export function isModelInstalled(installed: string[], name: string): boolean {
+  return installed.some((m) => sameOllamaModel(m, name));
+}
+
+/**
+ * Options for a model <select>. The saved value is shown exactly as saved (never rewritten):
+ * it replaces the installed entry it matches, or is listed as "(not installed)".
+ */
+export function modelChoices(installed: string[], saved: string): { value: string; label: string }[] {
+  const choices = installed.map((m) => ({ value: m, label: m }));
+  if (!saved) return choices;
+  const at = installed.findIndex((m) => sameOllamaModel(m, saved));
+  if (at >= 0) {
+    choices[at] = { value: saved, label: saved };
+    return choices;
+  }
+  return [{ value: saved, label: `${saved} (not installed)` }, ...choices];
+}
+
 export interface OllamaConfig {
   endpoint: string;
   model: string;
@@ -73,6 +100,24 @@ export interface OllamaConfig {
   extractionModel?: string;
   insightModel?: string;
   defectEmbeddingModel?: string;
+}
+
+/** FRD FR-027/FR-031. Scores are model-specific; recalibrate thresholds when the model changes. */
+export interface RagThresholds {
+  minSimilarity: number;
+  duplicateThreshold: number;
+  templateExampleThreshold: number;
+  projectDataThreshold: number;
+  coverageThreshold: number;
+}
+
+export interface RagConfig {
+  embeddingModel: string;
+  fallbackEmbeddingModel: string;
+  allowRemoteEndpoint: boolean;
+  thresholds: RagThresholds;
+  /** template_id -> baseline Confluence page ID (Admin-managed). */
+  templateRegistry?: Record<string, string>;
 }
 
 export interface BitbucketFileChange {
@@ -262,6 +307,7 @@ export interface AppConfig {
     projects: DashboardProjectConfig[];
   };
   bitbucket: BitbucketConfig;
+  rag?: RagConfig;
 }
 
 export interface ConnectionStatusItem {
@@ -469,6 +515,9 @@ export interface AppBootstrap {
 
 export interface RagStats {
   totalChunks: number;
+  /** Confluence/Jira chunks embedded with an older model; not searchable until re-indexed. */
+  staleChunks: number;
+  embeddingModel: string;
   confluencePages: number;
   confluenceChunks: number;
   jiraIssues: number;
@@ -685,7 +734,7 @@ export interface UpdateInfo {
   error?: string;
 }
 
-export interface DesktopApi {
+export interface DesktopApi extends QaWorkflowApi {
   bootstrap: () => Promise<AppBootstrap>;
   saveConfig: (config: AppConfig) => Promise<AppConfig>;
   checkForUpdates: () => Promise<UpdateInfo>;
@@ -719,9 +768,9 @@ export interface DesktopApi {
   syncToConfluence: (pageId: string, payload: SyncToConfluencePayload) => Promise<SyncToConfluenceResult>;
   openExternal: (url: string) => Promise<void>;
   getOllamaModels: (endpoint: string) => Promise<string[]>;
-  ragIndexConfluence: (spaceKey: string) => Promise<{ indexed: number; skipped: number }>;
-  ragIndexJira: (projectKey: string) => Promise<{ indexed: number; skipped: number }>;
-  ragSearch: (query: string) => Promise<{ content: string; sourceTitle: string; sourceUrl: string; score: number }[]>;
+  ragIndexConfluence: (spaceKey: string, projectId?: string) => Promise<{ indexed: number; skipped: number }>;
+  ragIndexJira: (projectKey: string, projectId?: string) => Promise<{ indexed: number; skipped: number }>;
+  ragSearch: (query: string, projectId: string) => Promise<{ content: string; sourceTitle: string; sourceUrl: string; score: number }[]>;
   ragGetStats: () => Promise<RagStats>;
   ragClearIndex: (source?: "confluence" | "jira") => Promise<void>;
   ragClearBitbucket: () => Promise<{ removed: number; pruned: number }>;
@@ -1519,12 +1568,13 @@ export const defaultConfig: AppConfig = {
   },
   ollama: {
     endpoint: "http://127.0.0.1:11434",
-    model: "qwen2.5:7b",
+    // No model name is hardcoded: the user chooses one in Settings.
+    model: "",
     jqlModel: "",
     chatModel: "",
     extractionModel: "",
     insightModel: "",
-    defectEmbeddingModel: "embeddinggemma",
+    defectEmbeddingModel: "",
   },
   preferences: {
     theme: "light",
@@ -1551,3 +1601,346 @@ export const defaultConfig: AppConfig = {
     defaultRepoSlug: "",
   },
 };
+
+// ---- QA documentation assistant (FR-001..014) ----
+export type QaIndexStatus = "Not Indexed" | "Indexing" | "Indexed" | "Outdated" | "Failed";
+
+export interface QaProjectDocument {
+  documentId: string;
+  name: string;
+  documentType: string | null;
+  confluencePageId: string;
+  version: string | null;
+  status: string;
+  lastUpdated: string | null;
+  permissionStatus: string;
+  relatedDocuments: string[];
+  indexStatus: QaIndexStatus;
+}
+
+export interface QaDocumentTypeOption {
+  id: string;
+  label: string;
+}
+
+export interface QaTemplateOption {
+  templateId: string;
+  documentType: string;
+  pageId: string;
+  version: string;
+  label: string;
+}
+
+export interface QaTemplateRef {
+  documentType: string;
+  templateId: string;
+  templateVersion: string;
+}
+
+export type QaContentClass =
+  | "TemplateStructure" | "TemplateExample" | "ProjectData" | "EmptyField"
+  | "RequiredEmptyField" | "ReplaceableContent" | "ReadOnly" | "RequiresConfirmation";
+
+/** Mirrors Rust `Element` (snake_case, no serde rename). */
+export interface QaTemplateElement {
+  index: number;
+  kind: string;
+  text: string;
+  section_path: string[];
+  label: string | null;
+  attrs: Record<string, string>;
+  formats: string[];
+  checked: boolean | null;
+  key: string;
+}
+
+export interface QaTemplateBaseline {
+  key: { project_id: string; document_type: string; template_id: string; template_version: string };
+  baseline_page_id: string;
+  storage: string;
+  elements: QaTemplateElement[];
+  loaded_at: string;
+}
+
+export interface QaClassifiedElement {
+  element: QaTemplateElement;
+  classification: { class: QaContentClass; reason: string };
+}
+
+export interface QaSourceRef {
+  projectId: string;
+  sourceDocumentId: string;
+  sourceTitle: string;
+  sourcePageId: string | null;
+  sourceDocumentType: string | null;
+  sourceVersion: string | null;
+  sourceSection: string | null;
+  sourceField: string | null;
+  sourceUrl: string | null;
+  retrievedAt: string;
+  chunkId: string | null;
+  similarityScore: number | null;
+  embeddingModel: string | null;
+  priority: string | null;
+}
+
+/** Where a Jira macro param or link value sits in the storage XML. */
+export type QaFieldTarget =
+  | { kind: "jiraParam"; ordinal: number; param: string }
+  | { kind: "linkHref"; ordinal: number }
+  | { kind: "pageLink"; prefix: string; spaceKey: string }
+  | { kind: "linkText"; ordinal: number };
+
+export interface QaFieldDraft {
+  key: string;
+  section: string | null;
+  class: QaContentClass;
+  status: "Filled" | "Missing" | "RequiresConfirmation" | "Suggested" | "Skipped";
+  origin: "Extracted" | "Composed" | "Llm" | null;
+  existing: string;
+  proposed: string | null;
+  sources: QaSourceRef[];
+  topScore: number | null;
+  reason: string;
+  grounded: boolean | null;
+  target?: QaFieldTarget;
+  /** Human name from the field's place in the page, e.g. "Test Strategy > Perencanaan > Link". */
+  title: string;
+  /** Nearest headings; cards are grouped by this. */
+  group: string;
+  /** Badge: Tabel, Checklist, Link, Macro Jira, Daftar, Teks. */
+  elementType: string;
+}
+
+export interface QaContextPreview {
+  projectId: string;
+  documentType: string;
+  templateId: string;
+  templateVersion: string;
+  sources: {
+    sourceDocumentId: string; title: string; version: string | null; documentType: string | null;
+    indexStatus: QaIndexStatus | null; sections: string[];
+  }[];
+  unavailable: string[];
+  conflicts: string[];
+  excludedSources: string[];
+  mode: "no_llm" | "llm";
+  llmModel: string | null;
+  sourcePages: QaSourcesReport | null;
+  /** Set for a Screen Capture page: filled by hand by QA, no fields. */
+  manualNote?: string;
+}
+
+/** "Isian QA": per-project values only QA knows, used by Generate as Composed + Suggested. */
+export interface QaInputForm {
+  fields: { key: string; label: string; hint: string }[];
+  values: Record<string, string>;
+}
+
+/** Generate sources: developer page + BRD page (page ID or pasted Confluence URL). */
+export interface QaSourceSelection {
+  pengembangPageId: string;
+  brdPageId: string;
+  includeBrdChildren: boolean;
+}
+
+export interface QaSourcesReport {
+  roots: { role: "brd" | "pengembang"; pageId: string; title: string; version: string | null; childCount: number }[];
+  pages: {
+    role: "brd" | "pengembang"; pageId: string; title: string; version: string | null; url: string;
+    isRoot: boolean; indexStatus: QaIndexStatus; indexNote: string | null;
+  }[];
+  failures: { role: "brd" | "pengembang"; input: string; reason: "invalid" | "not_found" | "no_permission" | "unreachable"; message: string }[];
+  notes: string[];
+  brdChildren: [string, string][];
+  brdChildrenRead: boolean;
+}
+
+export interface QaDraftRequest {
+  template: QaTemplateRef;
+  targetPageId: string;
+  sources: QaSourceSelection;
+  allowDraftSources?: boolean;
+  useLlm?: boolean;
+  /** Pass to `cancelRequest` to stop the L3 step. */
+  requestId?: string;
+  excludedSources?: string[];
+  composed?: Record<string, {
+    text: string; sourceDocumentId: string; sourceDocumentType: string; sourceUrl?: string | null;
+  }>;
+}
+
+export interface QaDraftResult {
+  preview: QaContextPreview;
+  report: {
+    fields: QaFieldDraft[];
+    violations: { key: string; rule: string; detail: string }[];
+    ready: boolean;
+  };
+}
+// ---- QA documentation assistant: preview, review, approval, publication, audit (FR-015..025) ----
+export type QaWfDocStatus =
+  | "Draft" | "AI Generated" | "Under Review" | "Revision Required" | "Approved"
+  | "Approved for Publication" | "Published" | "Rejected" | "Archived";
+export type QaWfPublicationStatus =
+  | "Not Published" | "Preview Available" | "Pending Review" | "Approved for Publication"
+  | "Publishing" | "Published" | "Publication Failed" | "Publication Cancelled";
+export type QaWfContextStatus = "Confirmed" | "Suggested" | "Missing" | "Requires Confirmation";
+export type QaWfReviewStatus = "Pending" | "Accepted" | "Edited" | "Kept" | "Removed" | "Rejected";
+
+export interface QaWfSourceReference {
+  sourceDocumentId: string;
+  sourceSection?: string | null;
+  chunkId?: string | null;
+  similarityScore?: number | null;
+  embeddingModel?: string | null;
+}
+
+export interface QaWfField {
+  suggestionId: string;
+  fieldId: string;
+  label: string;
+  classification: string;
+  currentValue: string;
+  suggestedValue: string;
+  finalValue: string;
+  contextStatus: QaWfContextStatus;
+  origin: string;
+  reason: string;
+  sourceReferences: QaWfSourceReference[];
+  llm?: unknown;
+  reviewStatus: QaWfReviewStatus;
+  target?: QaFieldTarget;
+  group?: string;
+  elementType?: string;
+}
+
+export interface QaWfDocument {
+  documentId: string;
+  projectId: string;
+  documentType: string;
+  title: string;
+  confluencePageId?: string | null;
+  spaceKey?: string | null;
+  templateId: string;
+  templateVersion: string;
+  version: number;
+  status: QaWfDocStatus;
+  publicationStatus: QaWfPublicationStatus;
+  fields: QaWfField[];
+  reviewedVersion?: number | null;
+  baseRemoteVersion?: number | null;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface QaWfPublication {
+  publicationId: string;
+  documentId: string;
+  version: number;
+  status: QaWfPublicationStatus;
+  confluencePageId?: string | null;
+  confluenceUrl?: string | null;
+  publishedBy: string;
+  publishedAt?: string | null;
+  error?: string | null;
+  attempt: number;
+}
+
+export interface QaWfReviewFinding {
+  area: string;
+  severity: "High" | "Medium" | "Low";
+  location: string;
+  finding: string;
+  risk: string;
+  recommendation: string;
+  sourceReference?: QaWfSourceReference | null;
+  followUpStatus: string;
+}
+
+export interface QaWfDocView {
+  document: QaWfDocument;
+  body: string;
+  blockers: string[];
+  versions: { version: number; status: QaWfDocStatus; createdBy: string; createdAt: string; note: string }[];
+  publications: QaWfPublication[];
+  review: { documentId: string; version: number; findings: QaWfReviewFinding[] } | null;
+  role: string;
+  permissions: { edit: boolean; review: boolean; approve: boolean; publish: boolean };
+}
+
+export interface QaWfAuditEvent {
+  eventId: string;
+  timestamp: string;
+  user: string;
+  role: string;
+  action: string;
+  outcome: "ok" | "denied" | "failed";
+  projectId: string;
+  documentId: string;
+  /** Cross-project refusals only: the document's own project (projectId = requester's session). */
+  documentProjectId?: string;
+  templateVersion?: string | null;
+  sourceReferences: QaWfSourceReference[];
+  before?: unknown;
+  after?: unknown;
+  approval?: string | null;
+  publicationStatus?: string | null;
+  confluencePageId?: string | null;
+  confluenceUrl?: string | null;
+  error?: string | null;
+  models?: { embeddingModel?: string | null; llmModel?: string | null } | null;
+  origins: string[];
+}
+
+export type QaWfDecision =
+  | { kind: "accept" } | { kind: "edit"; value: string } | { kind: "keep" }
+  | { kind: "remove"; confirmed: boolean } | { kind: "reject" } | { kind: "confirm" };
+
+export type QaWfTransition =
+  | "submit_for_review" | "request_revision" | "approve" | "confirm_for_publication" | "reject" | "archive";
+
+export interface QaWfReviewRequirement { id: string; text: string; embedding?: number[] }
+export interface QaWfReviewCase {
+  id: string; title: string; steps: string[]; expected: string; hasEvidence: boolean; embedding?: number[];
+}
+
+/** FR-030 traceability matrix (Rust `coverage::Matrix`). */
+export interface QaWfCoverageMatrix {
+  links: { requirementId: string; testCaseId: string; source: "Id" | "Similarity"; score: number; status: "Confirmed" | "Suggested" }[];
+  gaps: string[];
+}
+
+export interface QaWfRegisterRequest {
+  documentId: string;
+  projectId: string;
+  documentType: string;
+  title: string;
+  confluencePageId?: string | null;
+  spaceKey?: string | null;
+  templateId: string;
+  templateVersion: string;
+  baselineStorage: string;
+  baseRemoteVersion?: number | null;
+  /** Generator output as is (`QaDraftResult.report.fields`). */
+  fields: QaFieldDraft[];
+  embeddingModel?: string | null;
+  llmModel?: string | null;
+}
+
+export interface QaWorkflowApi {
+  qaWfRegisterDraft: (user: string, request: QaWfRegisterRequest) => Promise<QaWfDocument>;
+  qaWfList: (user: string, projectId: string) => Promise<QaWfDocument[]>;
+  qaWfGet: (user: string, documentId: string) => Promise<QaWfDocView>;
+  qaWfAudit: (user: string, documentId: string) => Promise<QaWfAuditEvent[]>;
+  qaWfDecide: (user: string, documentId: string, fieldId: string, decision: QaWfDecision) => Promise<QaWfDocument>;
+  qaWfTransition: (user: string, documentId: string, transition: QaWfTransition, comment?: string) => Promise<QaWfDocument>;
+  qaWfSetTarget: (user: string, documentId: string, pageId?: string, spaceKey?: string) => Promise<QaWfDocument>;
+  qaWfReview: (user: string, documentId: string, requirements: QaWfReviewRequirement[], testCases: QaWfReviewCase[], requireEvidence?: boolean) => Promise<QaWfReviewFinding[]>;
+  qaWfCoverage: (user: string, documentId: string, requirements: QaWfReviewRequirement[], testCases: QaWfReviewCase[]) => Promise<QaWfCoverageMatrix>;
+  qaWfPublish: (user: string, documentId: string) => Promise<QaWfPublication>;
+  qaWfCancelPublication: (user: string, documentId: string) => Promise<QaWfDocument>;
+  qaWfRemoteDiff: (user: string, documentId: string) => Promise<{ remoteVersion: number; remoteBody: string; localBody: string }>;
+  qaWfRebase: (user: string, documentId: string) => Promise<QaWfDocument>;
+  qaWfDemoStart: (user: string) => Promise<{ document: QaWfDocument; requirements: QaWfReviewRequirement[]; testCases: QaWfReviewCase[] }>;
+}

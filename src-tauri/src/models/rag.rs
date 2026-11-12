@@ -7,6 +7,13 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct RagStats {
     pub total_chunks: u64,
+    /// Confluence/Jira chunks not embedded with the current model; they are not
+    /// searchable until re-indexed.
+    #[serde(default)]
+    pub stale_chunks: u64,
+    /// Embedding model used for Confluence/Jira indexing and search.
+    #[serde(default)]
+    pub embedding_model: String,
     pub confluence_pages: u64,
     pub confluence_chunks: u64,
     pub jira_issues: u64,

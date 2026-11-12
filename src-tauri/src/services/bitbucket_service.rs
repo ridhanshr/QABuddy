@@ -24,8 +24,6 @@ const CHANGES_PAGE_SIZE: u32 = 200;
 /// from RAG full-file chunks), so a generous cap is safe and ensures files
 /// later in a large diff aren't dropped.
 const MAX_DIFF_CHARS: usize = 500_000;
-/// Embedding model used to index Bitbucket source code into RAG.
-const CODE_EMBEDDING_MODEL: &str = "nomic-embed-text";
 /// Maximum number of RAG chunks injected into the scenario prompt.
 const MAX_RETRIEVED_CHUNKS: usize = 30;
 /// Cap for the fallback whole-file context when a file isn't in RAG.
@@ -88,17 +86,19 @@ impl BitbucketService {
         Self { config }
     }
 
-    /// Effective Ollama model: the configured model, or the documented
-    /// fallback when Settings has none. Cache keys MUST use this (not the raw
-    /// config value) so the key reflects the model that actually produced the
-    /// cached result.
+    /// The model chosen in Settings (trimmed, possibly empty: the Ollama client then
+    /// refuses to call). Cache keys use this so they match the model that produced the result.
     fn effective_model(&self) -> String {
-        let m = self.config.ollama.model.trim();
+        self.config.ollama.model.trim().to_string()
+    }
+
+    /// Embedding model for Bitbucket code chunks: the one chosen in Settings (RAG).
+    fn code_embedding_model(&self) -> Result<String, String> {
+        let m = self.config.rag.embedding_model.trim();
         if m.is_empty() {
-            "qwen2.5:7b".to_string()
-        } else {
-            m.to_string()
+            return Err(crate::models::app_config::NO_EMBEDDING_MODEL_MSG.to_string());
         }
+        Ok(m.to_string())
     }
 
     fn create_client(&self) -> Result<reqwest::Client, String> {
@@ -378,7 +378,7 @@ impl BitbucketService {
             .unwrap_or_default();
         if files.is_empty() && json.as_array().is_none() && json["diffs"].as_array().is_none() {
             // Neither shape matched: the response structure is unexpected.
-            return Err(format!("Bitbucket diff response contained no file diffs"));
+            return Err("Bitbucket diff response contained no file diffs".to_string());
         }
 
         let mut counts: HashMap<String, (usize, usize)> = HashMap::new();
@@ -439,9 +439,9 @@ impl BitbucketService {
         log::info!(target: "Bitbucket", "fetch_pr_details: GET {pr_url}");
         let (pr_result, changes_result, counts_result, commits_result) = tokio::join!(
             Self::fetch_pr_json(&client, &pr_url),
-            self.fetch_changes(&client, &base_url, &project_key, &repo_slug, pr_id),
-            Self::fetch_diff_line_counts(&client, &base_url, &project_key, &repo_slug, pr_id),
-            self.fetch_pr_commits(&client, &base_url, &project_key, &repo_slug, pr_id),
+            self.fetch_changes(&client, base_url, &project_key, &repo_slug, pr_id),
+            Self::fetch_diff_line_counts(&client, base_url, &project_key, &repo_slug, pr_id),
+            self.fetch_pr_commits(&client, base_url, &project_key, &repo_slug, pr_id),
         );
 
         let pr_json = pr_result?;
@@ -887,7 +887,7 @@ Output JSON format:
         let mut got_valid_response = false;
         for attempt in 0..3 {
             let (sp, temp) = if attempt == 0 {
-                (system_prompt.as_ref(), None)
+                (system_prompt, None)
             } else {
                 (retry_system_prompt.as_str(), Some(0.2_f64))
             };
@@ -1123,8 +1123,8 @@ Output JSON format:
         // Validate the optional line range: numbers must be positive and
         // ordered; 0 / reversed ranges would silently render misleading
         // context windows.
-        if req.start_line.map_or(false, |s| s == 0)
-            || req.end_line.map_or(false, |e| e == 0)
+        if (req.start_line == Some(0))
+            || (req.end_line == Some(0))
             || matches!((req.start_line, req.end_line), (Some(s), Some(e)) if s > e)
         {
             return Err(
@@ -1710,6 +1710,7 @@ Output JSON dengan skema berikut:
         section_by_path: &HashMap<String, String>,
         filter_list: &[String],
     ) -> Result<(), String> {
+        let embed_model = self.code_embedding_model()?;
         // Lazy cleanup of expired Bitbucket code chunks.
         if let Ok(pruned) = rag.prune_expired_bitbucket() {
             if pruned > 0 {
@@ -1787,7 +1788,7 @@ Output JSON dengan skema berikut:
             let chunks = code_chunks(&content, &changed, CODE_CHUNK_LINES, CODE_CHUNK_OVERLAP);
             for (start, end, body, changed_in) in chunks {
                 let embedding = ollama
-                    .embed(&body, Some(CODE_EMBEDDING_MODEL))
+                    .embed(&body, Some(&embed_model))
                     .await
                     .unwrap_or_default();
                 let browse = format!(
@@ -1820,7 +1821,7 @@ Output JSON dengan skema berikut:
                     }),
                     expires_at: Some(expires.to_rfc3339()),
                     last_used_at: Some(now.to_rfc3339()),
-                    embedding_model: Some(CODE_EMBEDDING_MODEL.to_string()),
+                    embedding_model: Some(embed_model.clone()),
                     ..Default::default()
                 })
                 .map_err(|e| e.to_string())?;
@@ -1918,7 +1919,8 @@ Output JSON dengan skema berikut:
             filter_list.join(", ")
         );
         if !query.trim().is_empty() {
-            if let Ok(emb) = ollama.embed(&query, Some(CODE_EMBEDDING_MODEL)).await {
+            let embed_model = self.code_embedding_model()?;
+            if let Ok(emb) = ollama.embed(&query, Some(&embed_model)).await {
                 let semantic = rag.search_in_source(&emb, 6, "bitbucket", namespace);
                 for c in semantic {
                     if selected.len() >= MAX_RETRIEVED_CHUNKS {
@@ -1971,15 +1973,13 @@ Output JSON dengan skema berikut:
             "### File: {} (lines {}-{})\n",
             meta.file_path, meta.start_line, meta.end_line
         ));
-        let mut line_no = meta.start_line;
-        for line in chunk.content.lines() {
+        for (line_no, line) in (meta.start_line..).zip(chunk.content.lines()) {
             let marker = if meta.changed_lines.contains(&line_no) {
                 "[CHANGED] "
             } else {
                 ""
             };
             out.push_str(&format!("{marker}{line_no}: {line}\n"));
-            line_no += 1;
         }
         out
     }

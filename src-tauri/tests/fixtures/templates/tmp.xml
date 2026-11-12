@@ -1,0 +1,190 @@
+<p style="text-align: left;"><br /></p><p><ac:structured-macro ac:name="toc" ac:schema-version="1" ac:macro-id="6c31d634-d994-4f6f-9c27-908a82df29fa"><ac:parameter ac:name="maxLevel">6</ac:parameter><ac:parameter ac:name="minLevel">1</ac:parameter><ac:parameter ac:name="outline">false</ac:parameter><ac:parameter ac:name="style">circle</ac:parameter><ac:parameter ac:name="type">list</ac:parameter><ac:parameter ac:name="printable">true</ac:parameter></ac:structured-macro></p><table class="wrapped" style="text-align: left;"><colgroup><col style="width: 190.0px;" /><col style="width: 570.0px;" /></colgroup><tbody><tr><th class="highlight-#b3d4ff" style="text-align: left;vertical-align: top;" data-highlight-colour="#b3d4ff"><p><strong>Checklist</strong></p></th><th class="highlight-#b3d4ff" style="text-align: left;vertical-align: top;" data-highlight-colour="#b3d4ff"><p><strong>Link</strong></p></th></tr><tr><td style="text-align: left;vertical-align: top;"><p>Jira</p></td><td style="text-align: left;vertical-align: top;"><p><ac:placeholder>&lt;Link&gt;</ac:placeholder></p></td></tr><tr><td style="text-align: left;vertical-align: top;"><p>Perencanaan</p></td><td style="text-align: left;vertical-align: top;"><p><ac:placeholder>&lt;Link&gt;</ac:placeholder></p></td></tr><tr><td style="text-align: left;vertical-align: top;"><p>Pengembangan</p></td><td style="text-align: left;vertical-align: top;"><p><ac:placeholder>Bagian : &lt;Link&gt;</ac:placeholder></p></td></tr><tr><td style="text-align: left;vertical-align: top;"><p>Test Plan </p></td><td style="text-align: left;vertical-align: top;"><p><ac:placeholder> </ac:placeholder></p></td></tr><tr><td style="text-align: left;vertical-align: top;"><p>CM</p></td><td style="text-align: left;vertical-align: top;"><p><span style="color:var(--ds-text,#172b4d);">Menunggu status QA_COMPLY dari tim QSL</span></p></td></tr><tr><td style="text-align: left;vertical-align: top;"><p>UQA</p></td><td style="text-align: left;vertical-align: top;"><ul><li><p><ac:placeholder>&lt;Link&gt;</ac:placeholder></p></li><li><p><ac:placeholder>&lt;Link&gt;</ac:placeholder></p></li></ul></td></tr><tr><td style="text-align: left;vertical-align: top;"><p>DAST</p></td><td style="text-align: left;vertical-align: top;"><p>-</p></td></tr><tr><td style="text-align: left;vertical-align: top;"><p>Pentest</p></td><td style="text-align: left;vertical-align: top;"><p>-</p></td></tr></tbody></table><h2 style="text-align: left;"><strong>1. Test Basis</strong></h2><table class="wrapped" style="text-align: left;"><colgroup> <col style="width: 291.0px;" /> <col style="width: 720.0px;" /> </colgroup><tbody><tr><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Document Name</strong></p></th><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Information<span> </span> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></th></tr><tr><td class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p><strong>Requirement<span> </span> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></td><td style="text-align: left;vertical-align: top;"><p>BRD :<span> </span> </p></td></tr><tr><td class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p><strong>System Design<span> </span> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></td><td style="text-align: left;vertical-align: top;"><p>DSN :<span> </span> </p></td></tr></tbody></table><h2 style="text-align: left;"><strong>2. Risk of Testing</strong></h2><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="3c17672e-7e4b-47df-aded-a945dca8d5e7"><ac:parameter ac:name="title">Guideline Perhitungan Risk</ac:parameter><ac:rich-text-body><p><ac:image ac:height="150"><ri:attachment ri:filename="image-20240710-160349.png" /></ac:image></p></ac:rich-text-body></ac:structured-macro><ac:structured-macro ac:name="expand" ac:schema-version="1" ac:macro-id="7332c287-00a2-457d-9edf-9737e5329877"><ac:parameter ac:name="title">Guideline Penggunaan Excel</ac:parameter><ac:rich-text-body><p><ac:structured-macro ac:name="viewxls" ac:schema-version="1" ac:macro-id="b4373643-cd25-4d81-91ea-49e73b607735"><ac:parameter ac:name="col">6</ac:parameter><ac:parameter ac:name="grid">false</ac:parameter><ac:parameter ac:name="name"><ri:attachment ri:filename="Risk_of_Testing.xlsx" /></ac:parameter><ac:parameter ac:name="sheet">Risk of Testing</ac:parameter></ac:structured-macro></p></ac:rich-text-body></ac:structured-macro><table class="wrapped" style="text-align: left;"><colgroup> <col style="width: 401.0px;" /> <col style="width: 216.0px;" /> <col style="width: 161.0px;" /> <col style="width: 176.0px;" /> <col style="width: 338.0px;" /> </colgroup><tbody><tr><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" colspan="5" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Product Risk</strong></p></th></tr><tr><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p style="text-align: center;"><em> <strong>Risk<span> </span> </strong> </em> <strong> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></td><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p style="text-align: center;"><em> <strong>Possibility<span> </span> </strong> </em> <strong> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></td><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p style="text-align: center;"><em> <strong>Impact<span> </span> </strong> </em> <strong> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></td><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p style="text-align: center;"><em> <strong>Risk Level<span> </span> </strong> </em> <strong> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></td><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p style="text-align: center;"><em> <strong>Mitigation<span> </span> </strong> </em> <strong> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></td></tr><tr><td style="text-align: left;vertical-align: top;"><p>Data dari EDM tidak masuk pada table kafka2 dan kafka2_arc setelah blasting beberapa kali, sehingga hasil dahsboard belum sesuai.</p></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>31</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Jarang Terjadi</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>32</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Jarang Terjadi</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>33</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Cukup Sering Terjadi</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>34</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sering Terjadi</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>35</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Sering Terjadi</span></ac:task-body>
+</ac:task>
+</ac:task-list></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>36</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Rendah</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>37</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Rendah</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>38</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sedang</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>39</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Tinggi</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>40</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Tinggi</span></ac:task-body>
+</ac:task>
+</ac:task-list></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>41</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Rendah</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>42</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Rendah</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>43</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sedang</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>44</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Tinggi</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>45</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Tinggi</span></ac:task-body>
+</ac:task>
+</ac:task-list></td><td style="text-align: left;vertical-align: top;"><p>Koordinasi dengan pengembang, user dan EDM untuk melakukan pengecekan.</p></td></tr><tr><td class="highlight-#deebff" style="text-align: left;vertical-align: top;" colspan="5" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Project Risk</strong></p></td></tr><tr><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p style="text-align: center;"><em> <strong>Risk</strong> </em> <strong> <span style="color:var(--ds-text-accent-red,#ae2e24);"> <span> </span>*</span> </strong></p></td><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p style="text-align: center;"><em> <strong>Possibility<span> </span> </strong> </em> <strong> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></td><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p style="text-align: center;"><em> <strong>Impact<span> </span> </strong> </em> <strong> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></td><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p style="text-align: center;"><em> <strong>Risk Level<span> </span> </strong> </em> <strong> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></td><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p style="text-align: center;"><em> <strong>Mitigation<span> </span> </strong> </em> <strong> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></td></tr><tr><td style="text-align: left;vertical-align: top;"><p>Ditemukan bug yang menyebabkan proses testing terhambat dan mempengaruhi timeline Sering Terjadi Medium Medium project.</p></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>46</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Jarang Terjadi</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>47</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Jarang Terjadi</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>48</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Cukup Sering Terjadi</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>49</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sering Terjadi</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>50</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Sering Terjadi</span></ac:task-body>
+</ac:task>
+</ac:task-list></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>51</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Rendah</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>52</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Rendah</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>53</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sedang</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>54</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Tinggi</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>55</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Tinggi</span></ac:task-body>
+</ac:task>
+</ac:task-list></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>56</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Rendah</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>57</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Rendah</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>58</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sedang</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>59</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Tinggi</span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>60</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Sangat Tinggi</span></ac:task-body>
+</ac:task>
+</ac:task-list></td><td style="text-align: left;vertical-align: top;"><p>Diadakannya test bersama dengan developer dan memperbaiki bugs yang ditemukan secara langsung.</p></td></tr></tbody></table><h2 style="text-align: left;"><strong>3. Items &amp; Test Scope</strong></h2><table class="wrapped" style="text-align: left;"><colgroup> <col style="width: 582.0px;" /> <col style="width: 514.0px;" /> </colgroup><tbody><tr><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" colspan="2" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Feature / Requirement</strong></p></th></tr><tr><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p style="text-align: center;"><strong>In Scope<span> </span> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></td><td class="highlight-#f4f5f7" style="text-align: left;vertical-align: top;" data-highlight-colour="#f4f5f7"><p style="text-align: center;"><strong>Out Scope<span> </span> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></td></tr><tr><td style="text-align: left;vertical-align: top;"><p>Filtering data pengiriman notifikasi kepada nasabah</p></td><td style="text-align: left;vertical-align: top;"><p style="text-align: center;">-</p></td></tr></tbody></table><h2 style="text-align: left;"><strong>4. Assumption &amp; Constraint</strong></h2><table class="wrapped" style="text-align: left;"><tbody><tr><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Assumption<span> </span> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></th><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Constraint<span> </span> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></th></tr><tr><td style="text-align: left;vertical-align: top;"><p>Proses pengujian dilakukan secara manual oleh Product Tester</p></td><td style="text-align: left;vertical-align: top;"><p>Belum adanya resource yang menangani Test Secara Automation</p></td></tr></tbody></table><h2 style="text-align: left;"><strong>5. Staffing</strong></h2><h3 style="text-align: left;">5.1 Roles And Responsibilities</h3><ac:structured-macro ac:name="info" ac:schema-version="1" ac:macro-id="1395868f-9fcc-4629-90ae-5f269396d7a9"><ac:rich-text-body><ul><li><p>Provides an overview of the primary (they are the activity leader) and secondary (they are not the leader but provide support) people filling the test-related roles and their corresponding responsibilities and authority for the testing activities.</p></li><li><p>In addition, identifies those responsible for providing the test items.</p></li><li><p>They may be participating either full-time or part-time.</p></li><li><p>Dapat dibuat general dan sama untuk setiap project</p></li></ul></ac:rich-text-body></ac:structured-macro><table class="wrapped" style="text-align: left;"><colgroup> <col style="width: 126.0px;" /> <col style="width: 617.0px;" /> <col style="width: 167.0px;" /> </colgroup><tbody><tr><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Roles</strong></p></th><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Responsibilities</strong></p></th><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p><strong>Training Needs</strong></p></th></tr><tr><td style="text-align: left;vertical-align: top;"><p><strong>Team Leader<span> </span> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></td><td style="text-align: left;vertical-align: top;"><div class="content-wrapper"><p>Melakukan pengawasan pelaksanaan pengujian, memverifikasi hasil pengujian, memberikan arahan kepada tim pengujian</p><p>PIC :<span> </span> <span style="color:var(--ds-text-accent-blue,#0055cc);"><ac:link><ri:user ri:userkey="00000000000000000000000000000000" /></ac:link> </span></p><p>Fungsi : QCM</p></div></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>61</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Ya, Training<ac:placeholder>Training yang dibutuhkan</ac:placeholder> </span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>62</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Tidak</span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr><td style="text-align: left;vertical-align: top;"><p><strong>Tester Leader<span> </span> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></td><td style="text-align: left;vertical-align: top;"><p>Membuat analisis dan mendefinisikan skenario pengujian</p><p>PIC :<span> </span> </p><p>Fungsi : QCM</p></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>63</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Ya, Training<ac:placeholder>Training yang dibutuhkan</ac:placeholder> </span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>64</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Tidak</span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr><td style="text-align: left;vertical-align: top;"><p><strong>Product Tester<span> </span> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></td><td style="text-align: left;vertical-align: top;"><p>Melakukan pengujian, mendokumentasikan dan menindaklanjuti hasil pengujian</p><p>PIC : </p><p>Fungsi : QCM</p></td><td style="text-align: left;vertical-align: top;"><ac:task-list>
+<ac:task>
+<ac:task-id>65</ac:task-id>
+<ac:task-status>incomplete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Ya, Training<ac:placeholder>Training yang dibutuhkan</ac:placeholder> </span></ac:task-body>
+</ac:task>
+<ac:task>
+<ac:task-id>66</ac:task-id>
+<ac:task-status>complete</ac:task-status>
+<ac:task-body><span class="placeholder-inline-tasks">Tidak</span></ac:task-body>
+</ac:task>
+</ac:task-list></td></tr><tr><td style="text-align: left;vertical-align: top;"><p><strong>Tim Pengembang<span> </span> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></td><td style="text-align: left;vertical-align: top;"><p>Melakukan pembuatan, pengembangan, dan memperbaiki defect dan bug pada sistem.</p><p>Fungsi : CDP</p></td><td class="highlight-#b3bac5" style="text-align: left;vertical-align: top;" data-highlight-colour="#b3bac5"><p><br /></p></td></tr><tr><td style="text-align: left;vertical-align: top;"><p><strong>Tim User<span> </span> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></td><td style="text-align: left;vertical-align: top;"><p>Melakukan pengujian pada sistem.</p><p>Fungsi : FST</p></td><td class="highlight-#b3bac5" style="text-align: left;vertical-align: top;" data-highlight-colour="#b3bac5"><p><br /></p></td></tr></tbody></table><h2 style="text-align: left;"><strong>6. Test Status Report</strong></h2><ac:structured-macro ac:name="info" ac:schema-version="1" ac:macro-id="d586b010-81fa-4f7a-9a0c-c8a181714997"><ac:rich-text-body><ul><li><p>Please refer the test status and progress in UAT QA Activity (UQA) - terkait UAT</p></li><li><p>Untuk tipe tes lainnya dapat diberikan link Jira yang relevan terkait status dan progress test.</p></li><li><p>Test status report sesuai kebutuhan pengujian yang telah direncanakan dan didokumentasikan pada bagian 1.1.1 Projects / test levels / test types</p></li></ul></ac:rich-text-body></ac:structured-macro><table class="wrapped" style="text-align: left;"><colgroup> <col style="width: 680.0px;" /> </colgroup><tbody><tr><th class="highlight-#deebff" style="text-align: left;vertical-align: top;" data-highlight-colour="#deebff"><p style="text-align: center;"><strong>Test Status &amp; Progress<span> </span> <span style="color:var(--ds-text-accent-red,#ae2e24);">*</span> </strong></p></th></tr><tr><td style="text-align: left;vertical-align: top;"><p style="text-align: center;"><strong> <span style="color:var(--ds-text-accent-blue,#0055cc);">UQA24-2603<span> </span> </span> </strong> <span style="color:var(--ds-text-accent-blue,#0055cc);">- Getting issue details...<span> </span> </span> <strong> <span style="color:var(--ds-text-accent-blue,#0055cc);">STATUS</span> </strong></p></td></tr></tbody></table><p style="text-align: left;"><br /></p><h2 style="text-align: left;"><strong>7. Approval Form</strong></h2><table class="relative-table wrapped" style="width: 73.75%;"><colgroup> <col style="width: 18.9627%;" /> <col style="width: 34.1296%;" /> <col style="width: 46.9077%;" /> </colgroup><tbody><tr><th class="highlight-#b3d4ff" style="text-align: left;vertical-align: top;" data-highlight-colour="#b3d4ff"><p style="text-align: center;"><strong>Maker</strong></p></th><th class="highlight-#b3d4ff" style="text-align: left;vertical-align: top;" data-highlight-colour="#b3d4ff"><p style="text-align: center;"><strong>Checker</strong></p></th><th class="highlight-#b3d4ff" style="text-align: left;vertical-align: top;" data-highlight-colour="#b3d4ff"><p style="text-align: center;"><strong>Signer</strong></p></th></tr><tr><th style="vertical-align: top;"><ul><li><em>QA Tester / QA Technical Writer</em> <strong> </strong></li></ul></th><th style="text-align: left;vertical-align: top;"><ul><li style="font-style: italic;"><em>QA Manager / QA Test Leader</em></li><li style="font-style: italic;"><em>SAD Dev</em></li><li style="font-style: italic;"><em>User / Product Owner / System Owner</em></li></ul></th><th style="text-align: left;vertical-align: top;"><ul><li style="font-style: italic;"><em>Team Leader QA</em></li><li style="font-style: italic;"><em>Team Leader Dev</em></li><li style="font-style: italic;"><em>Team Leader / Kabag User / Product Owner / System Owner</em></li></ul></th></tr></tbody></table>

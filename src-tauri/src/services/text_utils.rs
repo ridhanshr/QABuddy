@@ -89,7 +89,7 @@ pub fn extract_json_block(value: &str) -> Option<serde_json::Value> {
     // Markdown code fence: ```json ... ``` or ``` ... ```
     let fence = Regex::new(r"(?s)```(?:json)?\s*\n?([\s\S]*?)\n?\s*```").unwrap();
     if let Some(caps) = fence.captures(trimmed) {
-        if let Some(v) = parse_loose(&caps[1].trim()) {
+        if let Some(v) = parse_loose(caps[1].trim()) {
             return Some(v);
         }
     }
@@ -264,7 +264,7 @@ pub fn strip_html(html: &str) -> String {
             if !keys.is_empty() {
                 return format!("[Jira: {}]", keys.join(", "));
             }
-            if let Some(jql) = jira_key_cap(&jira_jql, inner) {
+            if let Some(jql) = jira_key_cap(jira_jql, inner) {
                 return format!("[Jira JQL: {}]", jql);
             }
             String::new()
@@ -301,9 +301,9 @@ fn strip_inner_tags(s: &str) -> String {
     ws.replace_all(s.trim(), " ").to_string()
 }
 
-fn decode_entities(s: &str) -> String {
+pub(crate) fn decode_entities(s: &str) -> String {
+    // `&amp;` must be last, so "&amp;lt;" becomes "&lt;" and not "<".
     s.replace("&nbsp;", " ")
-        .replace("&amp;", "&")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
@@ -313,6 +313,7 @@ fn decode_entities(s: &str) -> String {
         .replace("&#x27;", "'")
         .replace("&ndash;", "–")
         .replace("&mdash;", "—")
+        .replace("&amp;", "&")
 }
 
 /// Convert an ADF (Atlassian Document Format) document to plain text /
@@ -448,6 +449,17 @@ pub fn deduplicate_test_cases(cases: Vec<ExtractedTestCase>) -> Vec<ExtractedTes
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decode_entities_amp_last_and_basics() {
+        assert_eq!(decode_entities("A &amp; B"), "A & B");
+        assert_eq!(decode_entities("&amp;lt;"), "&lt;");
+        assert_eq!(decode_entities("&amp;amp;"), "&amp;");
+        assert_eq!(decode_entities("&lt;b&gt;"), "<b>");
+        assert_eq!(decode_entities("&quot;x&quot; &#39;y&#39;&nbsp;z"), "\"x\" 'y' z");
+        assert_eq!(decode_entities("plain text"), "plain text");
+        assert_eq!(decode_entities(""), "");
+    }
 
     #[test]
     fn chunk_content_short_text_returns_single_chunk() {

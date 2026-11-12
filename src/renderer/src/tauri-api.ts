@@ -61,6 +61,20 @@ import type {
   ProjectInsightRequest,
   RagIndexProgress,
   RagStats,
+  QaClassifiedElement,
+  QaWorkflowApi,
+  QaContextPreview,
+  QaSourceSelection,
+  QaSourcesReport,
+  QaDocumentTypeOption,
+  QaDraftRequest,
+  QaDraftResult,
+  QaInputForm,
+  QaProjectDocument,
+  QaTemplateBaseline,
+  QaTemplateElement,
+  QaTemplateOption,
+  QaTemplateRef,
   SearchFilters,
   StepConflictCheck,
   StepConflictMode,
@@ -119,9 +133,30 @@ function cmd<T>(name: string, args?: Record<string, unknown>): Promise<T> {
   });
 }
 
+// ── QA document workflow (FR-015..025). The user's role is resolved by the backend. ──
+
+const qaWorkflowApi: QaWorkflowApi = {
+  qaWfRegisterDraft: (user, request) => cmd("qa_wf_register_draft", { user, request }),
+  qaWfList: (user, projectId) => cmd("qa_wf_list", { user, projectId }),
+  qaWfGet: (user, documentId) => cmd("qa_wf_get", { user, documentId }),
+  qaWfAudit: (user, documentId) => cmd("qa_wf_audit", { user, documentId }),
+  qaWfDecide: (user, documentId, fieldId, decision) => cmd("qa_wf_decide", { user, documentId, fieldId, decision }),
+  qaWfTransition: (user, documentId, transition, comment) => cmd("qa_wf_transition", { user, documentId, transition, comment }),
+  qaWfSetTarget: (user, documentId, pageId, spaceKey) => cmd("qa_wf_set_target", { user, documentId, pageId, spaceKey }),
+  qaWfReview: (user, documentId, requirements, testCases, requireEvidence) =>
+    cmd("qa_wf_review", { user, documentId, requirements, testCases, requireEvidence }),
+  qaWfCoverage: (user, documentId, requirements, testCases) => cmd("qa_wf_coverage", { user, documentId, requirements, testCases }),
+  qaWfPublish: (user, documentId) => cmd("qa_wf_publish", { user, documentId }),
+  qaWfCancelPublication: (user, documentId) => cmd("qa_wf_cancel_publication", { user, documentId }),
+  qaWfRemoteDiff: (user, documentId) => cmd("qa_wf_remote_diff", { user, documentId }),
+  qaWfRebase: (user, documentId) => cmd("qa_wf_rebase", { user, documentId }),
+  qaWfDemoStart: (user) => cmd("qa_wf_demo_start", { user }),
+};
+
 // ── The DesktopApi implementation ───────────────────────────────────────
 
 const api = {
+  ...qaWorkflowApi,
   // Bootstrap / config
   bootstrap: () => cmd<AppBootstrap>("bootstrap"),
   saveConfig: (config: AppConfig) => cmd<AppConfig>("save_config", { config }),
@@ -200,20 +235,36 @@ const api = {
     }),
 
   // RAG
-  ragIndexConfluence: (spaceKey: string) =>
-    cmd<{ indexed: number; skipped: number }>("rag_index_confluence", { spaceKey }),
-  ragIndexJira: (projectKey: string) =>
-    cmd<{ indexed: number; skipped: number }>("rag_index_jira", { projectKey }),
-  ragSearch: (query: string) =>
+  ragIndexConfluence: (spaceKey: string, projectId?: string) =>
+    cmd<{ indexed: number; skipped: number }>("rag_index_confluence", { spaceKey, projectId: projectId ?? null }),
+  ragIndexJira: (projectKey: string, projectId?: string) =>
+    cmd<{ indexed: number; skipped: number }>("rag_index_jira", { projectKey, projectId: projectId ?? null }),
+  ragSearch: (query: string, projectId: string) =>
     cmd<{ content: string; sourceTitle: string; sourceUrl: string; score: number }[]>(
       "rag_search",
-      { query }
+      { query, projectId }
     ),
   ragGetStats: () => cmd<RagStats>("rag_get_stats"),
   ragClearIndex: (source?: "confluence" | "jira") =>
     cmd<void>("rag_clear_index", { source: source ?? null }),
   ragClearBitbucket: () =>
     cmd<{ removed: number; pruned: number }>("rag_clear_bitbucket"),
+  // QA documentation assistant
+  qaListProjects: () => cmd<string[]>("qa_list_projects"),
+  qaSelectProject: (projectId: string) => cmd<string>("qa_select_project", { projectId }),
+  qaGetProject: () => cmd<string | null>("qa_get_project"),
+  qaListDocuments: () => cmd<QaProjectDocument[]>("qa_list_documents"),
+  qaListDocumentTypes: () => cmd<QaDocumentTypeOption[]>("qa_list_document_types"),
+  qaListTemplates: () => cmd<QaTemplateOption[]>("qa_list_templates"),
+  qaLoadTemplate: (template: QaTemplateRef) => cmd<QaTemplateBaseline>("qa_load_template", { template }),
+  qaParsePage: (pageId: string) => cmd<QaTemplateElement[]>("qa_parse_page", { pageId }),
+  qaClassifyTemplate: (template: QaTemplateRef, pageId: string) =>
+    cmd<QaClassifiedElement[]>("qa_classify_template", { template, pageId }),
+  qaPrepareSources: (sources: QaSourceSelection) => cmd<QaSourcesReport>("qa_prepare_sources", { sources }),
+  qaContextPreview: (request: QaDraftRequest) => cmd<QaContextPreview>("qa_context_preview", { request }),
+  qaGenerateDraft: (request: QaDraftRequest) => cmd<QaDraftResult>("qa_generate_draft", { request }),
+  qaInputsGet: () => cmd<QaInputForm>("qa_inputs_get"),
+  qaInputsSave: (values: Record<string, string>) => cmd<QaInputForm>("qa_inputs_save", { values }),
   onRagProgress: (callback: (progress: RagIndexProgress) => void) =>
     on<RagIndexProgress>("rag-progress", callback),
   onConfluenceParseProgress: (callback: (progress: ConfluenceParseProgress) => void) =>

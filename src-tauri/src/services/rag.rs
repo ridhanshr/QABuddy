@@ -13,6 +13,75 @@ use crate::services::error::{Result, ServiceError};
 /// v2: `VectorChunk` gained project / embedding-model / document metadata
 /// (all optional, so v1 chunks still deserialize).
 const STORE_VERSION: u32 = 2;
+/// Model name used only by tests (it has a task prefix); production reads the embedding model from Settings.
+#[cfg(test)]
+pub const RAG_EMBEDDING_MODEL: &str = "embeddinggemma";
+
+/// What a text is being embedded for. Some models need a task prefix.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EmbedTask {
+    /// A search query.
+    Query,
+    /// A passage that will be stored and searched.
+    Document,
+    /// Symmetric comparison (duplicate detection, classification).
+    Similarity,
+}
+
+/// Prepend the model's official task prefix to `text` (EmbeddingGemma and Nomic
+/// require it; other models are used as-is).
+pub fn embedding_prompt(model: &str, task: EmbedTask, text: &str) -> String {
+    let base = model.split(':').next().unwrap_or(model);
+    let prefix = match (base, task) {
+        ("embeddinggemma", EmbedTask::Query) => "task: search result | query: ",
+        ("embeddinggemma", EmbedTask::Document) => "title: none | text: ",
+        ("embeddinggemma", EmbedTask::Similarity) => "task: sentence similarity | query: ",
+        ("nomic-embed-text", EmbedTask::Query) => "search_query: ",
+        ("nomic-embed-text", EmbedTask::Document) => "search_document: ",
+        ("nomic-embed-text", EmbedTask::Similarity) => "clustering: ",
+        _ => "",
+    };
+    format!("{prefix}{text}")
+}
+
+fn base_model_name(name: &str) -> &str {
+    name.strip_suffix(":latest").unwrap_or(name)
+}
+
+/// Ollama treats a name without a tag as :latest: x and x:latest are the same model.
+pub fn same_model(a: &str, b: &str) -> bool {
+    base_model_name(a.trim()) == base_model_name(b.trim())
+}
+
+/// Choose the embedding model to use: `primary` if installed, else `fallback` if
+/// installed. `None` when neither is installed (FRD FR-027).
+pub fn pick_embedding_model(primary: &str, fallback: &str, installed: &[String]) -> Option<String> {
+    [primary, fallback]
+        .into_iter()
+        .filter(|m| !m.trim().is_empty())
+        .find(|m| installed.iter().any(|i| same_model(i, m)))
+        .map(str::to_string)
+}
+
+/// Reject an Ollama endpoint that is not loopback unless an Admin allowed it
+/// (FRD FR-027, BRD BR-031). Document text must not leave the device.
+pub fn ensure_local_endpoint(endpoint: &str, allow_remote: bool) -> Result<()> {
+    if allow_remote {
+        return Ok(());
+    }
+    let raw = endpoint.trim();
+    let with_scheme = if raw.contains("://") { raw.to_string() } else { format!("http://{raw}") };
+    let host = reqwest::Url::parse(&with_scheme)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.trim_matches(|c| c == '[' || c == ']').to_ascii_lowercase()));
+    match host.as_deref() {
+        Some("127.0.0.1") | Some("::1") | Some("localhost") => Ok(()),
+        _ => Err(ServiceError::Config(format!(
+            "Ollama endpoint '{endpoint}' bukan alamat lokal (127.0.0.1). Endpoint non-lokal ditolak."
+        ))),
+    }
+}
+
 const MAX_CHUNK_SIZE: usize = 800;
 const CHUNK_OVERLAP: usize = 100;
 
@@ -177,7 +246,7 @@ impl RagService {
     fn load_meta(&self) -> StoreMeta {
         match self.db.get(Self::meta_key()) {
             Ok(Some(bytes)) => {
-                serde_json::from_slice::<StoreMeta>(&bytes).unwrap_or_else(|_| StoreMeta {
+                serde_json::from_slice::<StoreMeta>(&bytes).unwrap_or(StoreMeta {
                     version: STORE_VERSION,
                     last_confluence_sync: None,
                     last_jira_sync: None,
@@ -238,6 +307,17 @@ impl RagService {
             }
         }
         out
+    }
+
+    /// All chunks of one project (FR-002 index status). Empty `project_id` returns nothing.
+    pub fn project_chunks(&self, project_id: &str) -> Vec<VectorChunk> {
+        if project_id.trim().is_empty() {
+            return Vec::new();
+        }
+        self.all_chunks()
+            .into_iter()
+            .filter(|c| c.project_id.as_deref() == Some(project_id))
+            .collect()
     }
 
     /// Return chunks for a specific source type and source id.
@@ -376,6 +456,36 @@ impl RagService {
             .collect()
     }
 
+    /// Like [`search`](Self::search) but only considers chunks produced by `model`.
+    /// Chunks of another model, or from before the model was recorded, are skipped
+    /// instead of being scored against an incompatible query vector.
+    pub fn search_model(
+        &self,
+        query_embedding: &[f64],
+        limit: usize,
+        source_filter: Option<&str>,
+        model: &str,
+    ) -> Vec<RagSearchResult> {
+        let mut scored: Vec<(f64, VectorChunk)> = self
+            .all_chunks()
+            .into_iter()
+            .filter(|c| source_filter.map_or(true, |s| c.source == s))
+            .filter(|c| c.embedding_model.as_deref() == Some(model))
+            .map(|c| (Self::cosine_similarity(query_embedding, &c.embedding), c))
+            .collect();
+        scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+        scored
+            .into_iter()
+            .take(limit)
+            .map(|(score, c)| RagSearchResult {
+                content: c.content,
+                source_title: c.source_title,
+                source_url: c.source_url,
+                score,
+            })
+            .collect()
+    }
+
     /// Namespace-scoped semantic search: only chunks from a given source +
     /// source_id are scored, and the full chunks (with code metadata) are
     /// returned for rendering.
@@ -429,15 +539,15 @@ impl RagService {
             if chunk.project_id.as_deref() != Some(scope.project_id)
                 || chunk.embedding_model.as_deref() != Some(scope.embedding_model)
                 || chunk.embedding.len() != query_embedding.len()
-                || scope.source.map_or(false, |s| chunk.source != s)
+                || scope.source.is_some_and(|s| chunk.source != s)
                 || scope
                     .document_type
-                    .map_or(false, |d| chunk.document_type.as_deref() != Some(d))
+                    .is_some_and(|d| chunk.document_type.as_deref() != Some(d))
             {
                 continue;
             }
             let score = Self::cosine_similarity(query_embedding, &chunk.embedding);
-            if scope.min_similarity.map_or(false, |m| score < m) {
+            if scope.min_similarity.is_some_and(|m| score < m) {
                 continue;
             }
             scored.push(ScoredChunk { score, chunk });
@@ -445,6 +555,26 @@ impl RagService {
         scored.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
         scored.truncate(limit);
         Ok(scored)
+    }
+
+    /// [`search_scoped`](Self::search_scoped) flattened to display results, for
+    /// callers that only render text. Same rejection rules.
+    pub fn search_project(
+        &self,
+        query_embedding: &[f64],
+        limit: usize,
+        scope: &ScopedQuery<'_>,
+    ) -> Result<Vec<RagSearchResult>> {
+        Ok(self
+            .search_scoped(query_embedding, limit, scope)?
+            .into_iter()
+            .map(|h| RagSearchResult {
+                content: h.chunk.content,
+                source_title: h.chunk.source_title,
+                source_url: h.chunk.source_url,
+                score: h.score,
+            })
+            .collect())
     }
 
     /// Number of chunks per embedding model (`"unknown"` for legacy chunks). More
@@ -483,8 +613,8 @@ impl RagService {
         Ok(count)
     }
 
-    /// Stats for the RAG dashboard.
-    pub fn stats(&self) -> RagStats {
+    /// Stats where chunks not embedded with `model` count as stale.
+    pub fn stats_for_model(&self, model: &str) -> RagStats {
         let chunks = self.all_chunks();
         let total = chunks.len() as u64;
         let confluence: Vec<&VectorChunk> =
@@ -507,9 +637,17 @@ impl RagService {
             .map(|c| c.source_id.as_str())
             .collect::<std::collections::HashSet<_>>()
             .len() as u64;
+        // Confluence/Jira chunks not embedded with the current RAG model cannot be
+        // searched and need a re-index. Bitbucket chunks use their own model.
+        let stale_chunks = chunks
+            .iter()
+            .filter(|c| c.source != "bitbucket" && c.embedding_model.as_deref() != Some(model))
+            .count() as u64;
         let meta = self.load_meta();
         RagStats {
             total_chunks: total,
+            stale_chunks,
+            embedding_model: model.to_string(),
             confluence_pages,
             confluence_chunks: confluence.len() as u64,
             jira_issues,
@@ -709,7 +847,7 @@ mod tests {
         assert!(results[0].score > results[1].score);
         assert_eq!(results[0].source_title, "Page One");
 
-        let stats = svc.stats();
+        let stats = svc.stats_for_model(RAG_EMBEDDING_MODEL);
         assert_eq!(stats.total_chunks, 2);
         assert_eq!(stats.confluence_pages, 2);
     }
@@ -800,6 +938,129 @@ mod tests {
         assert_eq!(counts.len(), 1);
         assert_eq!(counts.get("m1"), Some(&1));
 
+        drop(svc);
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    #[test]
+    fn embedding_prompt_uses_model_specific_prefixes() {
+        assert_eq!(
+            embedding_prompt("embeddinggemma", EmbedTask::Query, "q"),
+            "task: search result | query: q"
+        );
+        assert_eq!(
+            embedding_prompt("embeddinggemma:latest", EmbedTask::Document, "d"),
+            "title: none | text: d"
+        );
+        assert_eq!(
+            embedding_prompt("embeddinggemma", EmbedTask::Similarity, "s"),
+            "task: sentence similarity | query: s"
+        );
+        assert_eq!(
+            embedding_prompt("nomic-embed-text", EmbedTask::Document, "d"),
+            "search_document: d"
+        );
+        // Unknown models are left untouched.
+        assert_eq!(embedding_prompt("bge-m3", EmbedTask::Query, "q"), "q");
+    }
+
+    #[test]
+    fn search_model_skips_other_and_unknown_models() {
+        let (svc, tmp) = temp_store();
+        svc.upsert_chunk(scoped_chunk("cur", None, Some(RAG_EMBEDDING_MODEL), vec![1.0, 0.0])).unwrap();
+        svc.upsert_chunk(scoped_chunk("old", None, Some("nomic-embed-text"), vec![1.0, 0.0])).unwrap();
+        svc.upsert_chunk(scoped_chunk("legacy", None, None, vec![1.0, 0.0])).unwrap();
+
+        let hits = svc.search_model(&[1.0, 0.0], 10, None, RAG_EMBEDDING_MODEL);
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].content, "content cur");
+        assert!(svc.search_model(&[1.0, 0.0], 10, Some("jira"), RAG_EMBEDDING_MODEL).is_empty());
+
+        drop(svc);
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    #[test]
+    fn stats_report_stale_chunks_but_not_bitbucket() {
+        let (svc, tmp) = temp_store();
+        svc.upsert_chunk(scoped_chunk("cur", None, Some(RAG_EMBEDDING_MODEL), vec![1.0])).unwrap();
+        svc.upsert_chunk(scoped_chunk("old", None, Some("nomic-embed-text"), vec![1.0])).unwrap();
+        svc.upsert_chunk(scoped_chunk("legacy", None, None, vec![1.0])).unwrap();
+        let mut bb = scoped_chunk("bb", None, Some("nomic-embed-text"), vec![1.0]);
+        bb.source = "bitbucket".into();
+        svc.upsert_chunk(bb).unwrap();
+
+        let stats = svc.stats_for_model(RAG_EMBEDDING_MODEL);
+        assert_eq!(stats.total_chunks, 4);
+        assert_eq!(stats.stale_chunks, 2);
+        assert_eq!(stats.embedding_model, RAG_EMBEDDING_MODEL);
+
+        drop(svc);
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    #[test]
+    fn search_project_rejects_empty_project_and_applies_threshold() {
+        let (svc, tmp) = temp_store();
+        svc.upsert_chunk(scoped_chunk("hit", Some("P"), Some("m1"), vec![1.0, 0.0])).unwrap();
+        svc.upsert_chunk(scoped_chunk("weak", Some("P"), Some("m1"), vec![0.2, 1.0])).unwrap();
+        let none = ScopedQuery { project_id: "", embedding_model: "m1", ..Default::default() };
+        assert!(svc.search_project(&[1.0, 0.0], 5, &none).is_err());
+        let q = ScopedQuery { project_id: "P", embedding_model: "m1", min_similarity: Some(0.37), ..Default::default() };
+        let hits = svc.search_project(&[1.0, 0.0], 5, &q).unwrap();
+        assert_eq!(hits.len(), 1);
+        // A different project and a different model see nothing.
+        let other = ScopedQuery { project_id: "Q", embedding_model: "m1", ..Default::default() };
+        assert!(svc.search_project(&[1.0, 0.0], 5, &other).unwrap().is_empty());
+        let other_model = ScopedQuery { project_id: "P", embedding_model: "m2", ..Default::default() };
+        assert!(svc.search_project(&[1.0, 0.0], 5, &other_model).unwrap().is_empty());
+        drop(svc);
+        let _ = std::fs::remove_dir_all(tmp);
+    }
+
+    #[test]
+    fn untagged_and_latest_are_the_same_model() {
+        assert!(same_model("embeddinggemma", "embeddinggemma:latest"));
+        assert!(same_model("embeddinggemma:latest", "embeddinggemma"));
+        assert!(same_model(" m:latest ", "m"));
+        assert!(!same_model("embeddinggemma", "embeddinggemma:300m"));
+        assert!(!same_model("bge-m3", "embeddinggemma:latest"));
+        let installed = vec!["embeddinggemma:latest".to_string()];
+        assert_eq!(pick_embedding_model("embeddinggemma", "", &installed).as_deref(), Some("embeddinggemma"));
+    }
+
+    #[test]
+    fn picks_primary_then_fallback_embedding_model() {
+        let installed = vec!["embeddinggemma:latest".to_string(), "bge-m3:latest".to_string()];
+        assert_eq!(pick_embedding_model("embeddinggemma", "bge-m3", &installed).as_deref(), Some("embeddinggemma"));
+        let only_fb = vec!["bge-m3:latest".to_string()];
+        assert_eq!(pick_embedding_model("embeddinggemma", "bge-m3", &only_fb).as_deref(), Some("bge-m3"));
+        assert_eq!(pick_embedding_model("embeddinggemma", "bge-m3", &[]), None);
+        assert_eq!(pick_embedding_model("", "", &installed), None);
+        // A name that merely starts with an installed one is not a match.
+        let near = vec!["bge-m3-large".to_string()];
+        assert_eq!(pick_embedding_model("embeddinggemma", "bge-m3", &near), None);
+    }
+
+    #[test]
+    fn only_loopback_endpoints_are_allowed_by_default() {
+        for ok in ["http://127.0.0.1:11434", "127.0.0.1:11434", "http://localhost:11434", "http://[::1]:11434", "HTTP://LOCALHOST:11434/"] {
+            assert!(ensure_local_endpoint(ok, false).is_ok(), "{ok}");
+        }
+        for bad in ["http://192.168.1.5:11434", "https://ollama.example.com", "http://127.0.0.1.evil.com:11434", "http://localhost@evil.com", "", "not a url"] {
+            assert!(ensure_local_endpoint(bad, false).is_err(), "{bad}");
+        }
+        assert!(ensure_local_endpoint("http://10.0.0.9:11434", true).is_ok());
+    }
+
+    #[test]
+    fn stats_for_model_marks_other_model_chunks_stale() {
+        let (svc, tmp) = temp_store();
+        svc.upsert_chunk(scoped_chunk("a", Some("P"), Some("bge-m3"), vec![1.0])).unwrap();
+        svc.upsert_chunk(scoped_chunk("b", Some("P"), Some("embeddinggemma"), vec![1.0])).unwrap();
+        let stats = svc.stats_for_model("bge-m3");
+        assert_eq!(stats.stale_chunks, 1);
+        assert_eq!(stats.embedding_model, "bge-m3");
         drop(svc);
         let _ = std::fs::remove_dir_all(tmp);
     }
