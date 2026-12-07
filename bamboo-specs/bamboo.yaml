@@ -1,0 +1,84 @@
+---
+# Bamboo YAML Specs for QA Buddy (Windows build).
+# Equivalent of .github/workflows/build-release.yml, Windows only.
+#
+# Before the first run:
+#   1. Replace project-key (QAB) with the key of your Bamboo project, or create it.
+#   2. Replace the repository name with the Bitbucket repo linked in Bamboo.
+#   3. Plan variables (Plan configuration > Variables). Names with "password" are masked:
+#        QABUDDY_DB_HOST, QABUDDY_DB_PORT, QABUDDY_DB_USER, QABUDDY_DB_PASSWORD, QABUDDY_DB_NAME
+#   4. A Windows agent must have Node 20, Rust stable (MSVC) and WebView2.
+#      Add a capability "system.builder.windows" = true to that agent (or change the requirement below).
+#   5. Link this file: Repository > Bamboo Specs > scan this folder, or create the plan from Specs.
+
+version: 2
+
+plan:
+  project-key: QAB
+  key: BUILD
+  name: QA Buddy Build
+
+variables:
+  QABUDDY_DB_HOST: "172.18.225.54"
+  QABUDDY_DB_PORT: "3306"
+  QABUDDY_DB_USER: "superadmin"
+  QABUDDY_DB_PASSWORD: "P@ssw0rd"
+  QABUDDY_DB_NAME: "QA_Buddy"
+
+stages:
+  - Build:
+      jobs:
+        - Build Windows
+
+Build Windows:
+  requirements:
+    - system.builder.windows
+  tasks:
+    - checkout:
+        force-clean-build: true
+    - script:
+        description: Check tools
+        interpreter: WINDOWS_POWER_SHELL
+        scripts:
+          - node --version; npm --version; rustc --version
+    - script:
+        description: Install dependencies
+        interpreter: WINDOWS_POWER_SHELL
+        scripts:
+          - npm ci
+    - script:
+        description: Type check and renderer build
+        interpreter: WINDOWS_POWER_SHELL
+        scripts:
+          - npx tsc --noEmit
+          - npm run build:renderer
+    - script:
+        description: Build and package
+        interpreter: WINDOWS_POWER_SHELL
+        environment: CI=true QABUDDY_DB_HOST=${bamboo.QABUDDY_DB_HOST} QABUDDY_DB_PORT=${bamboo.QABUDDY_DB_PORT} QABUDDY_DB_USER=${bamboo.QABUDDY_DB_USER} QABUDDY_DB_PASSWORD=${bamboo.QABUDDY_DB_PASSWORD} QABUDDY_DB_NAME=${bamboo.QABUDDY_DB_NAME}
+        scripts:
+          - npm run tauri build
+  artifacts:
+    - name: QA-Buddy-Windows-exe
+      location: src-tauri/target/release/bundle/nsis
+      pattern: '*.exe'
+      required: true
+      shared: true
+    - name: QA-Buddy-Windows-msi
+      location: src-tauri/target/release/bundle/msi
+      pattern: '*.msi'
+      required: false
+      shared: true
+
+triggers:
+  - polling:
+      period: 180
+
+branches:
+  create: for-pull-request
+  delete:
+    after-deleted-days: 7
+    after-inactive-days: 30
+  integration:
+    push-on-success: false
+    merge-from: QA Buddy Build
