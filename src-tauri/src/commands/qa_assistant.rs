@@ -170,6 +170,7 @@ pub fn template_options(registry: &BTreeMap<String, String>) -> Vec<TemplateOpti
                 "sit" => format!("{code} - System Integration Test (v{version})"),
                 "uat" => format!("{code} - User Acceptance Test (v{version})"),
                 "dt" => format!("{code} - Deployment Test (v{version})"),
+                "itcc" => format!("{code} - IT Control Checklist (v{version})"),
                 _ => format!("{code} (v{version})"),
             };
             TemplateOption {
@@ -186,7 +187,20 @@ pub fn template_options(registry: &BTreeMap<String, String>) -> Vec<TemplateOpti
 #[tauri::command]
 pub async fn qa_list_templates(state: State<'_, AppState>) -> Result<Vec<TemplateOption>, String> {
     let config = load_config(state).await?;
-    Ok(template_options(&config.rag.template_registry))
+    Ok(template_options(&with_official_templates(&config.rag.template_registry)))
+}
+
+/// A config saved by an older version holds the registry it had then. Official templates added
+/// later (such as `itcc`) are added to it in memory, never written back. An explicitly empty
+/// registry stays empty (admin choice), and an entry the admin set is never replaced.
+pub fn with_official_templates(registry: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let mut r = registry.clone();
+    if !r.is_empty() {
+        for t in crate::models::template::OFFICIAL_TEMPLATES.iter() {
+            r.entry(t.template_id.to_string()).or_insert_with(|| t.page_id.to_string());
+        }
+    }
+    r
 }
 
 #[derive(Debug, Deserialize)]
@@ -203,7 +217,7 @@ async fn load_baseline(
     project: &str,
     t: &TemplateRef,
 ) -> Result<TemplateBaseline, String> {
-    let registry = TemplateRegistry(config.rag.template_registry.clone().into_iter().collect());
+    let registry = TemplateRegistry(with_official_templates(&config.rag.template_registry).into_iter().collect());
     let key = TemplateKey {
         project_id: project.to_string(),
         document_type: t.document_type.clone(),
@@ -454,6 +468,10 @@ async fn run_draft(state: &State<'_, AppState>, app: &AppHandle, req: &DraftRequ
     let uqa = if is_tmp { uqa_for(&config, &project, &title, &report).await } else { Lookup::Unavailable(String::new()) };
     let scope_feats = crate::services::source_pages::scope_features(&report);
     let tmp_rules = crate::services::draft_generator::TmpRules { brd: ck_brd.as_ref(), pengembang: ck_dev.as_ref() };
+    // ITCC only: Type and check columns come from the text of the BRD and Pengembang pages (no LLM).
+    let is_itcc = req.template.template_id.eq_ignore_ascii_case("itcc");
+    let itcc_rows = if is_itcc { crate::services::itcc::row_map(&c.elements) } else { HashMap::new() };
+    let itcc_src = crate::services::itcc::ItccSource::new(chunks.iter().map(|c| c.content.as_str()));
     let mut risk_jobs: Vec<(usize, String, Vec<crate::services::llm_generation::RiskRow>)> = Vec::new();
     for (el, cl) in c.elements.iter().zip(&c.classes).filter(|(e, _)| !e.kind.is_structure()) {
         let f = FieldInput {
@@ -468,6 +486,14 @@ async fn run_draft(state: &State<'_, AppState>, app: &AppHandle, req: &DraftRequ
             class: cl.class,
             existing: el.text.clone(),
         };
+        if is_itcc {
+            let refs: Vec<_> = [(ck_brd.as_ref(), "brd"), (ck_dev.as_ref(), "pengembang")]
+                .into_iter()
+                .filter_map(|(p, t)| p.map(|p| crate::services::draft_generator::page_source(&project, p, t, &f)))
+                .collect();
+            drafts.push(crate::services::itcc::draft_itcc(&f, itcc_rows.get(&el.key), &itcc_src, &refs));
+            continue;
+        }
         if let Some(d) = crate::services::draft_generator::draft_test_basis(&project, &f, tb_brd.as_ref(), tb_design.as_ref()) {
             drafts.push(d);
             continue;
@@ -657,13 +683,24 @@ mod template_option_tests {
     use super::*;
 
     #[test]
+    fn an_old_saved_registry_gets_the_newer_official_templates() {
+        let old: BTreeMap<String, String> = [("tmp", "1644049317"), ("dt", "1")].into_iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        let r = with_official_templates(&old);
+        assert_eq!(r.get("itcc").map(String::as_str), Some("1644049344"));
+        assert_eq!(r.get("dt").map(String::as_str), Some("1"), "an admin entry is kept");
+        assert!(with_official_templates(&BTreeMap::new()).is_empty(), "empty stays empty");
+    }
+
+    #[test]
     fn options_come_from_the_registry() {
         let reg = crate::models::app_config::RagConfig::default().template_registry;
         let o = template_options(&reg);
         let tmp = o.iter().find(|t| t.template_id == "tmp").unwrap();
         assert_eq!((tmp.document_type.as_str(), tmp.version.as_str(), tmp.page_id.as_str()), ("tmp", "5", "1644049317"));
         assert_eq!(tmp.label, "TMP - Project Test Plan (v5)");
-        assert_eq!(o.len(), 4);
+        assert_eq!(o.len(), 5);
+        let itcc = o.iter().find(|t| t.template_id == "itcc").unwrap();
+        assert_eq!((itcc.page_id.as_str(), itcc.label.as_str()), ("1644049344", "ITCC - IT Control Checklist (v1)"));
         assert!(template_options(&BTreeMap::new()).is_empty());
     }
 }

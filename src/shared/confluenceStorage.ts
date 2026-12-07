@@ -216,7 +216,11 @@ function labelColumns(table: SEl, w: Walk): void {
   collect(table);
   const headers: string[] = [];
   const occupied: number[] = [];
+  /** Columns named by a real `th` (a full-width banner does not count): their `td` cells are data. */
+  const realTh: boolean[] = [];
   let seenTd = false;
+  const bold = (el: SEl): boolean => elChildren(el).some((c) => c.name === "strong" || c.name === "b" || bold(c));
+  const MAX_TD_HEADER_LEN = 60; // as the Rust parser
   for (const tr of rows) {
     const covered = occupied.map((x) => x > 0);
     for (let k = 0; k < occupied.length; k++) occupied[k] = Math.max(0, occupied[k] - 1);
@@ -227,9 +231,21 @@ function labelColumns(table: SEl, w: Walk): void {
       const cs = span(cell, "colspan");
       const rs = span(cell, "rowspan");
       for (let k = col; k < col + cs; k++) occupied[k] = Math.max(occupied[k] ?? 0, rs - 1);
-      if (cell.name === "th" && !seenTd) {
-        for (let k = col; k < col + cs; k++) headers[k] = norm(textOf(cell));
-      } else if (cell.name === "td") {
+      const text = norm(textOf(cell));
+      const banner = cs >= 2 && col === 0 && cs === occupied.length;
+      if (cell.name === "th") {
+        if (!banner) for (let k = col; k < col + cs; k++) realTh[k] = true;
+        if (!seenTd) for (let k = col; k < col + cs; k++) headers[k] = text;
+      } else if (banner && bold(cell) && text) {
+        // a bold full-width cell names the block under it; the row below may be its header row
+        seenTd = false;
+        for (let k = col; k < col + cs; k++) headers[k] = text;
+      } else if ((bold(cell) || text.endsWith("*")) && text && text.length <= MAX_TD_HEADER_LEN && !seenTd && !realTh[col]) {
+        // a column header written as a bold (or starred) `td`: structure, and the name of the cells below
+        for (let k = col; k < col + cs; k++) headers[k] = text;
+      } else if (col === 0 && text.endsWith("*") && text.length <= MAX_TD_HEADER_LEN && !realTh[col]) {
+        // a starred first cell is a row label: structure
+      } else {
         seenTd = true;
         w.label.set(cell, headers[col] ?? "");
       }

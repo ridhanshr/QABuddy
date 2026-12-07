@@ -236,7 +236,7 @@ mod tests {
         for t in crate::models::template::OFFICIAL_TEMPLATES.iter() {
             assert_eq!(reg.get(t.template_id).map(String::as_str), Some(t.page_id));
         }
-        assert_eq!(reg.len(), 4);
+        assert_eq!(reg.len(), 5);
         // an old config with an explicit empty registry stays empty (admin choice)
         let c: RagConfig = serde_json::from_str(r#"{"templateRegistry":{}}"#).unwrap();
         assert!(c.template_registry.is_empty());

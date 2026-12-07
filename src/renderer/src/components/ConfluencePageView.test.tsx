@@ -41,6 +41,21 @@ describe("real fixtures", () => {
   });
 });
 
+describe("IT Control Checklist page", () => {
+  // The header row of this table is bold td cells (not th) under a full-width th banner.
+  it("shows the proposal on the empty cells of the table", () => {
+    const out = html(fixture("itcc"), [
+      field({ fieldId: "Risk Assessment|TableCell|Type|1", label: "Type", suggestedValue: "ZZ usulan type" }),
+      field({ fieldId: "Risk Assessment|TableCell|Keterangan|0", label: "Keterangan", suggestedValue: "ZZ usulan keterangan" }),
+      field({ fieldId: "Risk Assessment|TableCell|Lengkap / dilakukan|2", label: "Lengkap / dilakukan", suggestedValue: "ZZ usulan lengkap" }),
+    ]);
+    expect(out).toContain("ZZ usulan type");
+    expect(out).toContain("ZZ usulan keterangan");
+    expect(out).toContain("ZZ usulan lengkap");
+    expect((out.match(/class="cpv-proposal"/g) ?? []).length).toBe(3);
+  });
+});
+
 describe("elements", () => {
   it("renders status, jira, links and panels", () => {
     const out = html(

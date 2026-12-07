@@ -33,6 +33,7 @@ pub mod template_parser;
 pub mod template_values;
 pub mod context_retrieval;
 pub mod draft_generator;
+pub mod itcc;
 pub mod qa_approval;
 pub mod qa_audit;
 pub mod qa_publication;

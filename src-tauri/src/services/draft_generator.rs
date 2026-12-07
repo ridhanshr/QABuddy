@@ -141,11 +141,12 @@ pub struct DocumentTypeOption {
     pub label: &'static str,
 }
 
-pub const DOCUMENT_TYPES: [DocumentTypeOption; 10] = [
+pub const DOCUMENT_TYPES: [DocumentTypeOption; 11] = [
     DocumentTypeOption { id: "tmp", label: "TMP" },
     DocumentTypeOption { id: "sit", label: "SIT" },
     DocumentTypeOption { id: "uat", label: "UAT" },
     DocumentTypeOption { id: "dt", label: "DT" },
+    DocumentTypeOption { id: "itcc", label: "IT Control Checklist" },
     DocumentTypeOption { id: "sop_verification", label: "SOP Verification" },
     DocumentTypeOption { id: "rollback_testing", label: "Rollback Testing" },
     DocumentTypeOption { id: "test_summary", label: "Test Summary" },
@@ -502,7 +503,7 @@ fn quote(s: &str) -> String {
     t.chars().take(1200).collect()
 }
 
-fn base(f: &FieldInput, section: Option<&'static str>, status: FieldStatus, reason: String) -> FieldDraft {
+pub(crate) fn base(f: &FieldInput, section: Option<&'static str>, status: FieldStatus, reason: String) -> FieldDraft {
     FieldDraft {
         key: f.key.clone(),
         section,
@@ -864,7 +865,7 @@ pub fn draft_test_basis(
     Some(d)
 }
 
-fn page_source(project_id: &str, p: &crate::services::source_pages::TestBasisPage, doc_type: &str, f: &FieldInput) -> SourceRef {
+pub(crate) fn page_source(project_id: &str, p: &crate::services::source_pages::TestBasisPage, doc_type: &str, f: &FieldInput) -> SourceRef {
     SourceRef {
         project_id: project_id.to_string(),
         source_document_id: p.page_id.clone(),
@@ -1694,7 +1695,7 @@ mod tests {
         assert_eq!(tmp_section(&path(&["Approval Form"])).unwrap().mechanism, Mechanism::Composed);
         assert!(tmp_section(&path(&["Risk"])).is_none());
         assert_eq!(TMP_SECTIONS.len(), 8);
-        assert_eq!(DOCUMENT_TYPES.len(), 10);
+        assert_eq!(DOCUMENT_TYPES.len(), 11);
 
         let mut c = chunk("a", "P1", M, "requirement", vec![1.0]);
         let refs = [&c];

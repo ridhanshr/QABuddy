@@ -23,11 +23,13 @@ pub struct OfficialTemplate {
 
 /// Real templates in Confluence space CDA, children of page 1644049317 (read 2026-11-11).
 /// `document_type` matches `draft_generator::DOCUMENT_TYPES` ids.
-pub const OFFICIAL_TEMPLATES: [OfficialTemplate; 4] = [
+pub const OFFICIAL_TEMPLATES: [OfficialTemplate; 5] = [
     OfficialTemplate { template_id: "tmp", document_type: "tmp", page_id: "1644049317", version: "5" },
     OfficialTemplate { template_id: "sit", document_type: "sit", page_id: "1644049321", version: "8" },
     OfficialTemplate { template_id: "uat", document_type: "uat", page_id: "1644049325", version: "3" },
     OfficialTemplate { template_id: "dt", document_type: "dt", page_id: "1644049347", version: "3" },
+    // "02-04. IT Control Checklist", read 2026-12-07 (template page 1644049344).
+    OfficialTemplate { template_id: "itcc", document_type: "itcc", page_id: "1644049344", version: "1" },
 ];
 
 /// FR-004: the baseline that was used for a generate run. Stored as-is so the run can be audited.
