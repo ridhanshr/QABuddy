@@ -14,6 +14,7 @@ pub mod logs;
 pub mod ocr;
 pub mod rag;
 pub mod updates;
+pub mod uqa_ticket;
 
 use crate::models::app_config::AppConfig;
 use crate::AppState;

@@ -18,6 +18,7 @@ import DefectRepository from "./screens/DefectRepository";
 import TestCycleManager from "./screens/TestCycleManager";
 import ProjectManagement from "./screens/ProjectManagement";
 import ScreenHero from "./components/ScreenHero";
+import CreateUqaTicket from "./screens/CreateUqaTicket";
 
 const primaryNavigation: NavItem[] = [
   { key: "dashboard", label: "Dashboard", icon: "grid_view", filledIcon: "grid_view" },
@@ -29,13 +30,19 @@ const primaryNavigation: NavItem[] = [
   { key: "document-review", label: "QA Document Review", icon: "fact_check", filledIcon: "fact_check" },
 ];
 
+// Menu grup "Create Documentation Template" — hanya Technical Writer & Admin.
+const DOC_TEMPLATE_ROLES = ["Technical Writer", "Admin"];
+const docTemplateNavigation: NavItem[] = [
+  { key: "create-uqa-ticket", label: "Create UQA Ticket", icon: "confirmation_number", filledIcon: "confirmation_number" },
+];
+
 const footerNavigation: NavItem[] = [
   { key: "logs", label: "Logs", icon: "notifications", filledIcon: "notifications" },
   { key: "settings", label: "Settings", icon: "settings", filledIcon: "settings" },
   { key: "documentation", label: "Documentation", icon: "menu_book", filledIcon: "menu_book" },
 ];
 
-const allNavigation = [...primaryNavigation, ...footerNavigation];
+const allNavigation = [...primaryNavigation, ...docTemplateNavigation, ...footerNavigation];
 
 const screenHero: Record<string, { icon: string; title: string; description: string }> = {
   dashboard: { icon: "dashboard", title: "QA Dashboard", description: "Pantau kualitas, aktivitas, dan pekerjaan QA dari satu workspace." },
@@ -45,6 +52,7 @@ const screenHero: Record<string, { icon: string; title: string; description: str
   "defect-repository": { icon: "inventory_2", title: "Test Defect Management", description: "Cari, kelola, dan sinkronkan defect dari Jira." },
   "daily-uqa": { icon: "edit_note", title: "Daily Activities", description: "Pantau aktivitas UQA dan status pekerjaan harian." },
   "document-review": { icon: "fact_check", title: "QA Document Review", description: "Validate document content, hierarchy, and Jira/Xray execution metrics." },
+  "create-uqa-ticket": { icon: "confirmation_number", title: "Create UQA Ticket", description: "Buat tiket UQA (UAT) di Jira dengan format summary baku dan simpan otomatis ke QA Buddy." },
   logs: { icon: "notifications", title: "Logs", description: "Lihat riwayat aktivitas dan hasil operasi QA Buddy." },
   settings: { icon: "settings", title: "Settings", description: "Atur koneksi, preferensi, dan integrasi workspace." },
   documentation: { icon: "menu_book", title: "Documentation", description: "Pelajari fitur dan alur kerja QA Buddy." },
@@ -78,6 +86,12 @@ function AppContent({ onLogout, loggedInUser, loggedInRole }: { onLogout: () => 
     return true;
   });
 
+  // Dev build tidak punya role (login dilewati) — tampilkan menu agar bisa dites;
+  // backend tetap memvalidasi role dari tabel users.
+  const canSeeDocTemplate =
+    DOC_TEMPLATE_ROLES.includes(loggedInRole) || (import.meta.env.DEV && !loggedInRole);
+  const [docTemplateOpen, setDocTemplateOpen] = useState(true);
+
   const currentNav = allNavigation.find((item) => item.key === activeView);
   const currentTitle = currentNav?.label || "Dashboard";
 
@@ -105,6 +119,35 @@ function AppContent({ onLogout, loggedInUser, loggedInRole }: { onLogout: () => 
               onClick={() => setActiveView(item.key)}
             />
           ))}
+
+          {canSeeDocTemplate && (
+            <div>
+              <button
+                type="button"
+                className="nav-item"
+                onClick={() => setDocTemplateOpen((o) => !o)}
+                aria-expanded={docTemplateOpen}
+              >
+                <span className="material-symbols nav-icon">note_add</span>
+                <span style={{ flex: 1, textAlign: "left" }}>Create Documentation Template</span>
+                <span className="material-symbols" style={{ fontSize: 18 }}>
+                  {docTemplateOpen ? "expand_less" : "expand_more"}
+                </span>
+              </button>
+              {docTemplateOpen && (
+                <div style={{ paddingLeft: 14 }}>
+                  {docTemplateNavigation.map((item) => (
+                    <NavigationButton
+                      active={item.key === activeView}
+                      item={item}
+                      key={item.key}
+                      onClick={() => setActiveView(item.key)}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </nav>
 
         {brdGenerating && (
@@ -288,6 +331,9 @@ function AppContent({ onLogout, loggedInUser, loggedInRole }: { onLogout: () => 
                 {screenHero[activeView] && <ScreenHero {...screenHero[activeView]} />}
                 {activeView === "dashboard" && <Dashboard />}
                 {activeView === "project-management" && <ProjectManagement />}
+                {activeView === "create-uqa-ticket" && canSeeDocTemplate && (
+                  <CreateUqaTicket pn={loggedInUser} onOpenProjectManagement={() => setActiveView("project-management")} />
+                )}
                 {activeView === "chat-assistant" && <ChatAssistant />}
                 {activeView === "manual-test-case" && <ManualTestCaseScreen />}
                 {activeView === "documentation-sync" && <DocumentationSync />}
