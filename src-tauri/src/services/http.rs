@@ -247,7 +247,34 @@ impl AtlassianClient {
     /// Perform a GET but swallow errors, returning `None` on failure. Mirrors
     /// the Electron client's try/catch fallback pattern.
     pub async fn get_json_or_none(&self, path: &str, query: &[(&str, String)]) -> Option<serde_json::Value> {
-        self.get_json(path, query).await.ok()
+        let url = self.url(path, query);
+        let response = match send_with_retry(&self.http, Method::GET, &url).await {
+            Ok(response) => response,
+            Err(error) => {
+                eprintln!("[http] GET {url} REQUEST ERROR: {error}");
+                return None;
+            }
+        };
+        let status = response.status();
+        let body = match response.text().await {
+            Ok(body) => body,
+            Err(error) => {
+                eprintln!("[http] GET {url} BODY ERROR: {error}");
+                return None;
+            }
+        };
+        let preview = if body.len() > 2000 { &body[..2000] } else { &body };
+        eprintln!("[http] GET {url} STATUS {status} RESPONSE: {preview}");
+        if !status.is_success() {
+            return None;
+        }
+        match serde_json::from_str(&body) {
+            Ok(value) => Some(value),
+            Err(error) => {
+                eprintln!("[http] GET {url} JSON ERROR: {error}");
+                None
+            }
+        }
     }
 }
 

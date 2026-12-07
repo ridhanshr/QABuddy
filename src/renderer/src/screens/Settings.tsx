@@ -22,6 +22,8 @@ export default function Settings() {
     setBanner,
     modelsLoading,
     ollamaModels,
+    ollamaModelsError,
+    refreshOllamaModels,
     saveAllLoading,
     setSaveAllLoading,
     saveSettings,
@@ -167,6 +169,18 @@ export default function Settings() {
                       }
                       placeholder="Bug"
                       value={config.jira.bugIssueType}
+                    />
+                  </label>
+                </div>
+                <div className="bug-form-row-2col">
+                  <label>
+                    <span>UQA Jira Project</span>
+                    <input
+                      onChange={(event) =>
+                        setConfig({ ...config, jira: { ...config.jira, uqaProject: event.target.value } })
+                      }
+                      placeholder="UQA26"
+                      value={config.jira.uqaProject}
                     />
                   </label>
                 </div>
@@ -488,6 +502,18 @@ export default function Settings() {
                 </label>
               </div>
 
+              <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 8 }}>
+                <button type="button" className="secondary-button" onClick={refreshOllamaModels} disabled={modelsLoading}>
+                  Refresh models
+                </button>
+                {!modelsLoading && ollamaModelsError && (
+                  <small role="alert" style={{ color: "var(--error, #b3261e)" }}>{ollamaModelsError}</small>
+                )}
+                {!modelsLoading && !ollamaModelsError && (
+                  <small>{ollamaModels.length} model terpasang di Ollama</small>
+                )}
+              </div>
+
               <div style={{ marginTop: 16 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
                   <span className="material-symbols" style={{ fontSize: 18, color: "var(--primary)" }}>tune</span>
@@ -553,7 +579,7 @@ export default function Settings() {
                       disabled={modelsLoading}
                     >
                       <option value="">Use RAG Embedding Model</option>
-                      {modelChoices(ollamaModels, config.ollama.defectEmbeddingModel || "").map((c) => (
+                      {modelChoices(ollamaModels, config.ollama.defectEmbeddingModel || "", true).map((c) => (
                         <option key={c.value} value={c.value}>{c.label}</option>
                       ))}
                     </select>
@@ -569,7 +595,7 @@ export default function Settings() {
                         disabled={modelsLoading}
                       >
                         <option value="">-- pilih model --</option>
-                        {modelChoices(ollamaModels, config.rag.embeddingModel).map((c) => (
+                        {modelChoices(ollamaModels, config.rag.embeddingModel, true).map((c) => (
                           <option key={c.value} value={c.value}>{c.label}</option>
                         ))}
                       </select>

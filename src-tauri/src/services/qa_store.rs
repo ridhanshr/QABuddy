@@ -154,6 +154,12 @@ pub fn blockers(doc: &QaDocument, body: &str, settings: &WorkflowSettings) -> Ve
     b
 }
 
+/// The id belongs to another project: say which one and offer the next free id.
+pub fn conflict_message(id: &str, used_by: &str, project: &str, doc_type: &str, docs: &[QaDocument]) -> String {
+    let next = crate::services::qa_projects::next_document_id(project, doc_type, docs.iter().map(|d| d.document_id.as_str()));
+    format!("ID dokumen {id} sudah dipakai di project {used_by}. Pakai ID lain, misalnya {next}.")
+}
+
 impl<'a> Wf<'a> {
     pub fn new(data: &'a mut WorkflowData, audit: &'a mut dyn AuditSink) -> Self {
         Self { data, audit }
@@ -228,7 +234,7 @@ impl<'a> Wf<'a> {
         let version = match &prev {
             None => 1,
             Some(p) if p.project_id != n.project_id => {
-                return Err(WfError::Invalid("document_id sudah dipakai project lain".into()))
+                return Err(WfError::Invalid(conflict_message(&n.document_id, &p.project_id, &n.project_id, &n.document_type, &self.data.documents)))
             }
             Some(p) if matches!(p.status, DocStatus::Draft | DocStatus::AiGenerated | DocStatus::RevisionRequired) => p.version + 1,
             Some(p) => return Err(WfError::Invalid(format!("dokumen berstatus {:?}; ubah lewat revisi, bukan generate ulang", p.status))),
@@ -561,6 +567,18 @@ mod tests {
     use super::*;
     use crate::services::qa_approval::Role;
     use crate::services::qa_audit::MemAudit;
+
+    #[test]
+    fn id_used_by_another_project_names_it_and_suggests_a_free_id() {
+        let (mut data, mut audit) = (WorkflowData::default(), MemAudit::default());
+        let mut wf = Wf::new(&mut data, &mut audit);
+        let eng = actor("eng", Role::QaEngineer);
+        wf.register_draft(&eng, draft("CDA-TMP-01")).unwrap(); // fixture project is CCEDUR
+        let mut other = draft("CDA-TMP-01");
+        other.project_id = "CCPIABKKA".into();
+        let err = wf.register_draft(&eng, other).unwrap_err().to_string();
+        assert_eq!(err, "ID dokumen CDA-TMP-01 sudah dipakai di project CCEDUR. Pakai ID lain, misalnya CCPIABKKA-TMP-01.");
+    }
 
     /// A value typed in Isian QA reaches the page escaped: no tag or macro can be injected.
     #[test]

@@ -1,8 +1,9 @@
-pub mod bitbucket_cache;
+﻿pub mod bitbucket_cache;
 pub mod bitbucket_service;
 pub mod brd_service;
 pub mod confluence;
 pub mod coverage;
+pub mod coverage_analysis;
 pub mod grounding;
 pub mod llm_generation;
 pub mod db;
@@ -38,7 +39,10 @@ pub mod qa_publication;
 pub mod qa_review;
 pub mod qa_store;
 pub mod qa_inputs;
+pub mod uqa_lookup;
+pub mod qa_projects;
 #[cfg(test)]
 mod value_replacement_tests;
 #[cfg(test)]
 mod generate_eval_tests;
+

@@ -11,6 +11,13 @@ pub struct JiraConfig {
     pub ready_for_qa_jql: String,
     pub bug_issue_type: String,
     pub test_case_issue_type: String,
+    /// Jira project searched for the UQA issue of a project (TMP Test Status Report). Editable in Settings.
+    #[serde(default = "default_uqa_project")]
+    pub uqa_project: String,
+}
+
+fn default_uqa_project() -> String {
+    "UQA26".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -240,6 +247,7 @@ impl Default for AppConfig {
                 ready_for_qa_jql: String::new(),
                 bug_issue_type: "Bug".to_string(),
                 test_case_issue_type: "Task".to_string(),
+                uqa_project: default_uqa_project(),
             },
             confluence: ConfluenceConfig {
                 base_url: String::new(),

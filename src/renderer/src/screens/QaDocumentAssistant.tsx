@@ -19,6 +19,8 @@ import type {
   QaWfReviewRequirement,
   QaWfTransition,
 } from "@shared/types";
+import { checkProjectCode, suggestTitle } from "@shared/qaProject";
+import ConfluencePageView from "../components/ConfluencePageView";
 
 /**
  * FR-015/016 field-level preview with accept / edit / keep / remove / reject, plus review,
@@ -101,7 +103,7 @@ function FieldCard({
   const decided = field.reviewStatus !== "Pending";
   const canAccept = field.contextStatus !== "Missing" && field.suggestedValue.trim() !== "";
   return (
-    <article className="card qadoc-field-card" aria-label={`Field ${field.label}`}>
+    <article className="card qadoc-field-card" aria-label={`Field ${field.label}`} data-card-id={field.fieldId}>
       <div className="qadoc-row">
         <h3>{field.label}</h3>
         {field.elementType ? <span className="qadoc-small">{field.elementType}</span> : null}
@@ -191,27 +193,6 @@ function FieldCard({
   );
 }
 
-/** Text-only page-like view of what would be published. Confluence markup is never injected as HTML. */
-function PageView({ doc }: { doc: QaWfDocument }) {
-  return (
-    <div className="card" style={{ padding: 20, display: "grid", gap: 14, background: "var(--surface)" }} aria-label="Tampilan halaman">
-      <h2 style={{ margin: 0, fontSize: 20 }}>{doc.title}</h2>
-      {doc.fields.map((f) => {
-        const value = f.reviewStatus === "Pending" ? f.currentValue : f.finalValue;
-        return (
-          <section key={f.fieldId}>
-            <h3 style={{ margin: "0 0 4px", fontSize: 14 }}>{f.label}</h3>
-            <div style={{ whiteSpace: "pre-wrap", opacity: f.reviewStatus === "Pending" ? 0.55 : 1 }}>
-              {value || <em className="secondary-text">(kosong)</em>}
-            </div>
-            {f.reviewStatus === "Pending" ? <div className="secondary-text" style={{ fontSize: 11 }}>belum direview: menampilkan isi saat ini</div> : null}
-          </section>
-        );
-      })}
-    </div>
-  );
-}
-
 /** Task C's generator commands exist on `window.qaBuddy` at runtime but are not in `DesktopApi` yet. */
 interface GeneratorApi {
   qaGenerateDraft: (request: QaDraftRequest) => Promise<QaDraftResult>;
@@ -221,6 +202,7 @@ interface GeneratorApi {
   qaListProjects: () => Promise<string[]>;
   qaSelectProject: (projectId: string) => Promise<string>;
   qaGetProject: () => Promise<string | null>;
+  qaSuggestDocumentId: (projectId: string, documentType: string) => Promise<string>;
 }
 
 const gen = () => window.qaBuddy as unknown as GeneratorApi;
@@ -285,7 +267,27 @@ function ImportDraft({ user, project, disabled, act, onSelect }: { user: string;
   const documentTypes = [...new Set((templates ?? []).map((t) => t.documentType))];
   // Choosing a document type preselects its template.
   const pickType = (type: string) => setTemplateId(templates?.find((t) => t.documentType === type)?.templateId ?? "");
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  // ID and title are suggested from project + type; once the user types in one, it is left alone (until cleared).
+  const [edited, setEdited] = useState({ documentId: false, title: false });
+  const [suggestNonce, setSuggestNonce] = useState(0);
+  const docType = tpl?.documentType ?? "";
+  useEffect(() => {
+    if (!project || !docType) return;
+    let live = true;
+    gen()
+      .qaSuggestDocumentId(project, docType)
+      .then((id) => live && !edited.documentId && setF((p) => ({ ...p, documentId: id })))
+      .catch(() => undefined);
+    if (!edited.title) setF((p) => ({ ...p, title: suggestTitle(project, docType) }));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recompute only when project, type or nonce change
+  }, [project, docType, suggestNonce]);
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setF({ ...f, [k]: e.target.value });
+    if (k === "documentId" || k === "title") setEdited({ ...edited, [k]: e.target.value !== "" });
+  };
   const ready = !!project && !!tpl && Object.values(f).every((v) => v.trim() !== "") && (src.pengembang.trim() !== "" || src.brd.trim() !== "");
   const run = async () => {
     if (!tpl) return;
@@ -318,11 +320,16 @@ function ImportDraft({ user, project, disabled, act, onSelect }: { user: string;
       llmModel: draft.preview.llmModel,
     });
     onSelect(doc.documentId);
+    // The id is now taken: offer the next free one.
+    setEdited((e) => ({ ...e, documentId: false }));
+    setSuggestNonce((n) => n + 1);
   };
   return (
-    <details className="card qadoc-draft" open>
-      <summary>Buat draft dari generator (halaman Confluence nyata)</summary>
-      <div className="qadoc-bar qadoc-draft-grid">
+    <section className="card qadoc-draft" aria-labelledby="qa-draft-title">
+      <h2 id="qa-draft-title" className="qadoc-draft-title">Buat draft dari halaman Confluence</h2>
+      <fieldset className="qadoc-sec">
+      <legend><span className="qadoc-sec-no" aria-hidden="true">1</span>Dokumen yang dibuat</legend>
+      <div className="qadoc-grid">
         {(["documentId", "title"] as const).map((k) => (
           <div className="qadoc-field" key={k}>
             <label htmlFor={`qa-draft-${k}`}>{DRAFT_LABEL[k]}</label>
@@ -358,8 +365,10 @@ function ImportDraft({ user, project, disabled, act, onSelect }: { user: string;
           <input id="qa-draft-targetPageId" value={f.targetPageId} onChange={set("targetPageId")} />
         </div>
       </div>
-      <fieldset className="qadoc-bar qadoc-draft-grid">
-        <legend>Sumber draft (hanya dibaca, tidak menulis ke Confluence)</legend>
+      </fieldset>
+      <fieldset className="qadoc-sec">
+        <legend><span className="qadoc-sec-no" aria-hidden="true">2</span>Sumber draft (hanya dibaca, tidak menulis ke Confluence)</legend>
+        <div className="qadoc-grid">
         <div className="qadoc-field">
           <label htmlFor="qa-draft-brd">Page ID BRD</label>
           <input id="qa-draft-brd" value={src.brd} onChange={setSource("brd")} aria-describedby="qa-draft-src-help" />
@@ -375,6 +384,7 @@ function ImportDraft({ user, project, disabled, act, onSelect }: { user: string;
           <span className="qadoc-small"> BRD saja secara default. Pilihan aktif setelah sumber dicek dan BRD punya child page.</span>
         </div>
         <button type="button" className="secondary-button" disabled={disabled || checking || !project || (src.pengembang.trim() === "" && src.brd.trim() === "")} onClick={() => void act(check, "Sumber dicek dan diindeks.")}>Cek sumber</button>
+        </div>
       </fieldset>
       {manualNote ? <p className="qadoc-small" role="status">{manualNote}</p> : null}
       {report ? (
@@ -409,6 +419,8 @@ function ImportDraft({ user, project, disabled, act, onSelect }: { user: string;
       {templates && templates.length === 0 ? (
         <p role="alert" className="qadoc-small">Registry template kosong. Isi Template registry di Settings (RAG) sebelum membuat draft.</p>
       ) : null}
+      <fieldset className="qadoc-sec">
+      <legend><span className="qadoc-sec-no" aria-hidden="true">3</span>Hasilkan draft</legend>
       <div className="qadoc-check">
         <input id="qa-draft-use-llm" type="checkbox" checked={useLlm} onChange={(e) => setUseLlm(e.target.checked)} disabled={disabled} aria-describedby="qa-draft-use-llm-help" />
         <label htmlFor="qa-draft-use-llm">Rapikan dengan LLM lokal</label>
@@ -423,7 +435,8 @@ function ImportDraft({ user, project, disabled, act, onSelect }: { user: string;
           <button type="button" className="secondary-button" onClick={() => window.qaBuddy.cancelRequest(running)}>Batalkan LLM</button>
         ) : null}
       </div>
-    </details>
+      </fieldset>
+    </section>
   );
 }
 
@@ -463,6 +476,8 @@ export default function QaDocumentAssistant({ user, section }: { user: string; s
   const [diff, setDiff] = useState<{ remoteVersion: number; remoteBody: string; localBody: string } | null>(null);
   const [projects, setProjects] = useState<string[]>([]);
   const [project, setProject] = useState("");
+  const [projectInput, setProjectInput] = useState("");
+  const [projectError, setProjectError] = useState("");
   const [matrix, setMatrix] = useState<QaWfCoverageMatrix | null>(null);
 
   const api = window.qaBuddy;
@@ -472,17 +487,36 @@ export default function QaDocumentAssistant({ user, section }: { user: string; s
       .then(([list, current]) => {
         setProjects(list);
         setProject(current ?? "");
+        setProjectInput(current ?? "");
       })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, []);
 
   /** FR-001: the session project is the only scope; the list never mixes projects. */
-  const chooseProject = async (p: string) => {
-    if (p) await gen().qaSelectProject(p);
+  const chooseProject = async (raw: string) => {
+    const p = raw ? await gen().qaSelectProject(raw) : "";
     setProject(p);
+    setProjectInput(p);
+    setProjectError("");
+    if (p) gen().qaListProjects().then(setProjects).catch(() => undefined);
     setSelected("");
     setTypeFilter("ALL");
     setMatrix(null);
+  };
+
+  /** Enter, blur or the Pakai button. Not on every keystroke. A blank box on blur is left alone. */
+  const commitProject = (fromBlur = false) => {
+    if (fromBlur && !projectInput.trim()) {
+      setProjectError("");
+      setProjectInput(project);
+      return;
+    }
+    const c = checkProjectCode(projectInput);
+    if (!c.ok) return setProjectError(c.error);
+    setProjectError("");
+    setProjectInput(c.project);
+    if (c.project === project) return;
+    chooseProject(c.project).catch((err) => setProjectError(err instanceof Error ? err.message : String(err)));
   };
 
   const loadList = useCallback(async () => {
@@ -543,6 +577,17 @@ export default function QaDocumentAssistant({ user, section }: { user: string; s
   }, [activeTab, selected, view?.document.version, view?.document.status, api, user]);
 
   const doc = view?.document;
+  /** Page view -> field card: open "Preview per field", then scroll to and focus the card. */
+  const jumpToField = (fieldId: string) => {
+    if (!allowedTabs.includes("preview")) return;
+    setTab("preview");
+    window.setTimeout(() => {
+      const card = Array.from(document.querySelectorAll<HTMLElement>("[data-card-id]")).find((e) => e.dataset.cardId === fieldId);
+      card?.setAttribute("tabindex", "-1");
+      card?.scrollIntoView({ block: "center" });
+      card?.focus();
+    }, 50);
+  };
   const perms = view?.permissions;
   const canEditDoc = !!perms?.edit && !!doc && EDITABLE.includes(doc.status);
   const transition = (t: QaWfTransition, okText: string) =>
@@ -555,20 +600,32 @@ export default function QaDocumentAssistant({ user, section }: { user: string; s
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      <div className="card qadoc-bar">
+      <div className="card qadoc-bar qadoc-context" role="group" aria-label="Konteks kerja: project dan dokumen">
         <div className="qadoc-field">
-          <label htmlFor="qa-project-select">Project</label>
-          <select
-            id="qa-project-select"
-            value={project}
-            disabled={busy}
-            onChange={(e) => void chooseProject(e.target.value).catch((err) => setError(err instanceof Error ? err.message : String(err)))}
-          >
-            <option value="">Pilih project</option>
-            {[...new Set([...projects, ...(project ? [project] : [])])].map((p) => (
-              <option key={p} value={p}>{p}</option>
-            ))}
-          </select>
+          <label htmlFor="qa-project-input">Kode project</label>
+          <div className="qadoc-pair">
+            <input
+              id="qa-project-input"
+              list="qa-project-list"
+              value={projectInput}
+              disabled={busy}
+              autoComplete="off"
+              maxLength={40}
+              aria-invalid={!!projectError}
+              aria-describedby="qa-project-help"
+              onChange={(e) => { setProjectInput(e.target.value); setProjectError(""); }}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitProject(); } }}
+              onBlur={() => commitProject(true)}
+            />
+            <datalist id="qa-project-list">
+              {projects.map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
+            <button type="button" className="secondary-button" disabled={busy || !projectInput.trim()} onClick={() => commitProject()}>Pakai</button>
+          </div>
+          <span id="qa-project-help" className="qadoc-small">contoh: CCPIABKKA, sesuai kode di judul dokumen QA</span>
+          {projectError ? <span role="alert" className="qadoc-small" style={{ color: "var(--error)" }}>{projectError}</span> : null}
         </div>
         <div className="qadoc-field">
           <label htmlFor="qa-type-select">Tipe dokumen</label>
@@ -778,7 +835,7 @@ export default function QaDocumentAssistant({ user, section }: { user: string; s
             </div>
           ) : null}
 
-          {activeTab === "page" ? <PageView doc={doc} /> : null}
+          {activeTab === "page" ? <ConfluencePageView title={doc.title} body={view.body} fields={doc.fields} onFieldClick={jumpToField} /> : null}
 
           {activeTab === "review" ? (
             <div style={{ display: "grid", gap: 8 }}>

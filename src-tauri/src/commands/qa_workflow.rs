@@ -23,18 +23,18 @@ use tauri::{AppHandle, Manager, State};
 /// One writer at a time: the store is a single JSON file.
 static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-struct Paths {
-    store: PathBuf,
+pub(crate) struct Paths {
+    pub(crate) store: PathBuf,
     audit: PathBuf,
 }
 
-fn paths(app: &AppHandle) -> Result<Paths, String> {
+pub(crate) fn paths(app: &AppHandle) -> Result<Paths, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("qa-workflow");
     Ok(Paths { store: dir.join("store.json"), audit: dir.join("audit.jsonl") })
 }
 
 /// A missing file is an empty store; a corrupt file is an error (never silently reset).
-fn load_data(p: &PathBuf) -> Result<WorkflowData, String> {
+pub(crate) fn load_data(p: &PathBuf) -> Result<WorkflowData, String> {
     match std::fs::read_to_string(p) {
         Ok(t) => serde_json::from_str(&t).map_err(|e| format!("store.json rusak: {e}")),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(WorkflowData::default()),

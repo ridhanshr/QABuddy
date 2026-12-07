@@ -1,0 +1,27 @@
+<p>Scenario Detail and Screen Capture SIT</p>
+<table class="wrapped confluenceTable"><colgroup><col style="width: 200px;"/><col/></colgroup><tbody>
+<tr><th class="confluenceTh">No. Test Case</th><td class="confluenceTd"><p>TC-001</p></td></tr>
+<tr><th class="confluenceTh">Function</th><td class="confluenceTd"><p>Screening Awal Whitelist</p></td></tr>
+<tr><th class="confluenceTh">Scenario</th><td class="confluenceTd"><p>Screening nasabah memenuhi kriteria usia</p></td></tr>
+<tr><th class="confluenceTh">Input Data</th><td class="confluenceTd"><ul><li>CIF valid</li></ul></td></tr>
+<tr><th class="confluenceTh">Steps</th><td class="confluenceTd"><ol><li>Buka menu screening</li><li>Klik tombol proses</li></ol></td></tr>
+<tr><th class="confluenceTh">Expected Result</th><td class="confluenceTd"><ul><li>Nasabah masuk whitelist. FR-12 terpenuhi</li></ul></td></tr>
+<tr><th class="confluenceTh">Result</th><td class="confluenceTd"><p>PASS</p></td></tr>
+<tr><th class="confluenceTh">Screen Capture</th><td class="confluenceTd"><ac:structured-macro ac:name="expand"><ac:parameter ac:name="title">DB</ac:parameter><ac:rich-text-body><p><ac:image ac:width="450"><ri:attachment ri:filename="a.png" /></ac:image></p></ac:rich-text-body></ac:structured-macro></td></tr>
+</tbody></table><p>&nbsp;</p>
+<table class="wrapped confluenceTable"><tbody>
+<tr><th class="confluenceTh">No. Test Case</th><td class="confluenceTd"><p>TC-002</p></td></tr>
+<tr><th class="confluenceTh">Function</th><td class="confluenceTd"><p>Credit Scoring</p></td></tr>
+<tr><th class="confluenceTh">Scenario</th><td class="confluenceTd"><p>Credit scoring gagal karena timeout API</p></td></tr>
+<tr><th class="confluenceTh">Input Data</th><td class="confluenceTd"><p>-</p></td></tr>
+<tr><th class="confluenceTh">Steps</th><td class="confluenceTd"><p>Kirim request ke endpoint scoring saat koneksi terputus</p></td></tr>
+<tr><th class="confluenceTh">Expected Result</th><td class="confluenceTd"><p>Sistem menampilkan error dan melakukan retry</p></td></tr>
+</tbody></table>
+<table class="wrapped confluenceTable"><tbody>
+<tr><th class="confluenceTh">Catatan</th><td class="confluenceTd"><p>Tabel ini bukan scenario dan harus diabaikan</p></td></tr>
+</tbody></table>
+<table class="wrapped confluenceTable"><tbody>
+<tr><th>Function</th><td><p>Tanpa nomor</p></td></tr>
+<tr><th>Scenario</th><td><p>Scenario tanpa nomor test case</p></td></tr>
+<tr><th>Steps</th><td><p>Klik tombol</p></td></tr>
+</tbody></table>

@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import DocumentationReview from "./DocumentationReview";
 import QaDocumentAssistant, { type QaSection } from "./QaDocumentAssistant";
+import CoverageAnalysis from "./CoverageAnalysis";
 
 /**
  * Satu menu "QA Documentation": gabungan QA Document Review (review halaman Confluence, read-only)
@@ -12,7 +13,7 @@ import QaDocumentAssistant, { type QaSection } from "./QaDocumentAssistant";
 const STEPS: { key: QaSection; label: string; hint: string }[] = [
   { key: "generate", label: "Generate draft", hint: "Pilih project dan dokumen, buat draft, lalu terima atau edit usulan per field." },
   { key: "review", label: "Review", hint: "Pilih sumber review: halaman Confluence (read-only) atau dokumen terdaftar (review dan approval)." },
-  { key: "coverage", label: "Coverage", hint: "Lihat traceability requirement ke test case dan cari gap." },
+  { key: "coverage", label: "Coverage", hint: "Analisis scenario di page SIT Scenario terhadap requirement dari page BRD: ringkasan metrik, traceability matrix, dan celah." },
   { key: "history", label: "Versi / Audit", hint: "Telusuri versi dokumen dan jejak audit semua aksi." },
   { key: "publish", label: "Publish", hint: "Atur tujuan, konfirmasi, dan publikasikan ke Confluence." },
 ];
@@ -43,7 +44,7 @@ export default function QaDocumentationHub({ user }: { user: string }) {
 
   return (
     <section className="qadoc" aria-label="QA Documentation">
-      <div className="review-tabs qadoc-tabs" role="tablist" aria-label="Langkah QA Documentation" onKeyDown={onTabKey}>
+      <div className="qadoc-steps" role="tablist" aria-label="Langkah QA Documentation" onKeyDown={onTabKey}>
         {STEPS.map((s, i) => (
           <button
             key={s.key}
@@ -53,17 +54,20 @@ export default function QaDocumentationHub({ user }: { user: string }) {
             aria-selected={step === s.key}
             aria-controls="qadoc-panel"
             tabIndex={step === s.key ? 0 : -1}
-            className={step === s.key ? "review-tab active" : "review-tab"}
+            className={step === s.key ? "qadoc-step active" : i < index ? "qadoc-step visited" : "qadoc-step"}
             onClick={() => setStep(s.key)}
           >
-            <span className="qadoc-tab-no">{i + 1}</span>
-            {s.label}
+            <span className="qadoc-step-no" aria-hidden="true">{i + 1}</span>
+            <span className="qadoc-step-label">{s.label}</span>
           </button>
         ))}
       </div>
 
       <div id="qadoc-panel" role="tabpanel" aria-labelledby={`qadoc-tab-${step}`} style={{ display: "grid", gap: 16, minWidth: 0 }}>
-        <p className="qadoc-hint">{current.hint}</p>
+        <div className="qadoc-stephead">
+          <h2 className="qadoc-steptitle">Langkah {index + 1} dari {STEPS.length}: {current.label}</h2>
+          <p className="qadoc-hint">{current.hint}</p>
+        </div>
 
         {step === "review" ? (
           <div className="rv-modes" role="group" aria-label="Sumber review">
@@ -76,7 +80,12 @@ export default function QaDocumentationHub({ user }: { user: string }) {
           </div>
         ) : null}
 
+        <div hidden={step !== "coverage"} style={{ minWidth: 0 }}>
+          <CoverageAnalysis active={step === "coverage"} />
+        </div>
+
         <div hidden={step === "review" && reviewMode !== "registered"} style={{ minWidth: 0 }}>
+          {step === "coverage" ? <h3 className="qadoc-group-title">Coverage dokumen terdaftar (matriks lama)</h3> : null}
           <QaDocumentAssistant user={user} section={step} />
         </div>
 

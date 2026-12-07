@@ -1,0 +1,9 @@
+<table><tbody>
+<tr><th>No Test Case</th><th>Function</th><th>Scenario</th><th>Steps</th><th>Expected Result</th><th>Result</th><th>Screen Capture</th></tr>
+<tr><td>H-01</td><td>Personalized Offering</td><td>Penawaran tampil di halaman utama</td><td>Buka halaman utama</td><td>Banner penawaran tampil</td><td>PASS</td><td><ac:image><ri:attachment ri:filename="x.png" /></ac:image></td></tr>
+<tr><td>H-02</td><td>Personalized Offering</td><td>Panjang karakter maksimum nama 50</td><td>Isi nama 51 karakter</td><td>Ditolak karena melebihi batas</td><td>FAIL</td><td></td></tr>
+</tbody></table>
+<table><tbody>
+<tr><th>Kolom A</th><th>Kolom B</th></tr>
+<tr><td>x</td><td>y</td></tr>
+</tbody></table>

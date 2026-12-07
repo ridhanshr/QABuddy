@@ -279,7 +279,7 @@ pub fn risk_rows(ctx: &DraftContext<'_>, f: &FieldInput, query: &[f64]) -> Vec<c
 pub fn scope_items(drafts: &[FieldDraft]) -> Vec<String> {
     drafts
         .iter()
-        .find(|d| d.section == Some("Items & Test Scope") && d.status == FieldStatus::Filled && d.sources.iter().any(|s| s.source_title.to_lowercase().contains("traceability")))
+        .find(|d| d.section == Some("Items & Test Scope") && matches!(d.status, FieldStatus::Filled | FieldStatus::Suggested) && d.sources.iter().any(|s| s.source_title.to_lowercase().contains("traceability")))
         .and_then(|d| d.proposed.as_deref())
         .map(|v| v.lines().filter_map(|l| l.trim().strip_prefix("- ")).map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).take(5).collect())
         .unwrap_or_default()
@@ -613,11 +613,59 @@ fn ref_of_chunk(project_id: &str, c: &VectorChunk) -> SourceRef {
     }
 }
 
-/// "In Scope" = the requirement column of the developer page's Requirement Traceability Matrix
-/// (RTM): a table the team already wrote, copied row by row, never retrieved by similarity.
-fn scope_from_rtm(ctx: &DraftContext<'_>, f: &FieldInput, section: Option<&'static str>) -> Option<FieldDraft> {
-    let mut items: Vec<String> = Vec::new();
-    let mut refs: Vec<SourceRef> = Vec::new();
+const IN_SCOPE_HEADS: [&str; 5] = ["ruang lingkup", "scope", "lingkup", "cakupan", "perubahan sistem"];
+const OUT_SCOPE_HEADS: [&str; 7] = ["di luar", "out of scope", "out scope", "exclusion", "tidak termasuk", "luar lingkup", "luar cakupan"];
+/// shortcut: a scope section is found by heading words and its short text lines (the chunker
+/// does not tell a bullet from a paragraph); an all-caps line is a caption, not an item.
+const MAX_SCOPE_ITEMS: usize = 15;
+
+fn bullets(items: &[String]) -> String {
+    items.iter().map(|i| format!("- {i}")).collect::<Vec<_>>().join("\n")
+}
+
+/// Short text lines (bullets, not table rows) under a heading that names `heads` and not
+/// `not_heads`, in the pages of `doc_types` of the active project.
+fn scope_lines(ctx: &DraftContext<'_>, heads: &[&str], not_heads: &[&str], doc_types: &[&str], only_page: Option<&str>) -> Vec<(String, VectorChunk)> {
+    let mut out: Vec<(String, VectorChunk)> = Vec::new();
+    for c in ctx.rag.project_chunks(ctx.project_id) {
+        let sec = c.section.as_deref().unwrap_or("").to_lowercase();
+        let mine = c.project_id.as_deref() == Some(ctx.project_id)
+            && c.embedding_model.as_deref() == Some(ctx.embedding_model)
+            && c.document_type.as_deref().is_some_and(|t| doc_types.contains(&t))
+            && !ctx.excluded_sources.contains(&c.source_id)
+            && only_page.map_or(true, |p| c.source_id == p)
+            && heads.iter().any(|h| sec.contains(h))
+            && !not_heads.iter().any(|h| sec.contains(h));
+        let text = c.content.trim().trim_start_matches(['-', '*', '\u{2022}']).trim().to_string();
+        let n = text.chars().count();
+        let caps = text.chars().any(|c| c.is_alphabetic()) && text.chars().filter(|c| c.is_alphabetic()).all(|c| c.is_uppercase());
+        if mine && !text.contains(" | ") && (8..=200).contains(&n) && !caps && !text.ends_with(':') && !out.iter().any(|(t, _)| *t == text) && out.len() < MAX_SCOPE_ITEMS {
+            out.push((text, c));
+        }
+    }
+    out
+}
+
+/// Out-of-scope statements inside a text line ("... di luar ruang lingkup ...", "out of scope ...").
+const OUT_PHRASES: [&str; 8] = ["di luar ruang lingkup", "di luar lingkup", "di luar cakupan", "out of scope", "out-of-scope", "tidak termasuk dalam", "tidak termasuk ruang", "not in scope"];
+
+fn word_set(s: &str) -> HashSet<String> {
+    s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect()
+}
+
+/// Add `item` unless an item already holds it or is held by it (the words of one inside the other).
+fn add_item(items: &mut Vec<String>, refs: &mut Vec<SourceRef>, item: String, r: SourceRef) {
+    let nw = word_set(&item);
+    if items.len() >= MAX_SCOPE_ITEMS || nw.is_empty() || items.iter().any(|i| { let iw = word_set(i); iw.is_subset(&nw) || nw.is_subset(&iw) }) {
+        return;
+    }
+    items.push(item);
+    refs.push(r);
+}
+
+/// Requirement column of the RTM table(s) of the Pengembang pages: `(item, source)`.
+fn rtm_items(ctx: &DraftContext<'_>, f: &FieldInput) -> Vec<(String, SourceRef)> {
+    let mut out: Vec<(String, SourceRef)> = Vec::new();
     for c in ctx.rag.project_chunks(ctx.project_id) {
         let mine = c.project_id.as_deref() == Some(ctx.project_id)
             && c.embedding_model.as_deref() == Some(ctx.embedding_model)
@@ -630,24 +678,155 @@ fn scope_from_rtm(ctx: &DraftContext<'_>, f: &FieldInput, section: Option<&'stat
         let cells: Vec<&str> = c.content.split(" | ").map(str::trim).collect();
         let Some(fr) = cells.get(1).filter(|_| cells.len() >= 3) else { continue };
         let low = fr.to_lowercase();
-        if fr.is_empty() || *fr == "-" || low.starts_with("functional requirement") || low.starts_with("aplikasi surrounding") || items.iter().any(|i| i == fr) {
+        if fr.is_empty() || *fr == "-" || low.starts_with("functional requirement") || low.starts_with("aplikasi surrounding") || out.iter().any(|(i, _)| i == fr) {
             continue;
         }
-        items.push((*fr).to_string());
         let mut r = ref_of_chunk(ctx.project_id, &c);
         r.source_field = f.label.clone();
-        refs.push(r);
+        out.push(((*fr).to_string(), r));
+    }
+    out
+}
+
+/// BRD functional requirement headings ("A. Pengembangan Automasi ...") under "Kebutuhan Fungsional".
+fn brd_feature_headings(ctx: &DraftContext<'_>, f: &FieldInput) -> Vec<(String, SourceRef)> {
+    let mut out: Vec<(String, SourceRef)> = Vec::new();
+    for c in ctx.rag.project_chunks(ctx.project_id) {
+        let mine = c.project_id.as_deref() == Some(ctx.project_id)
+            && c.embedding_model.as_deref() == Some(ctx.embedding_model)
+            && c.document_type.as_deref() == Some("brd")
+            && !ctx.excluded_sources.contains(&c.source_id);
+        let sec = c.section.clone().unwrap_or_default();
+        let parts: Vec<&str> = sec.split(" > ").collect();
+        let Some(at) = parts.iter().position(|p| { let l = p.to_lowercase(); l.contains("fungsional") && !l.contains("non") }) else { continue };
+        let Some(h) = parts.iter().skip(at + 1).find_map(|p| {
+            let (letter, rest) = p.trim().split_once(". ")?;
+            (letter.chars().count() == 1 && letter.chars().all(|c| c.is_ascii_uppercase()) && !rest.trim().is_empty()).then(|| rest.trim().to_string())
+        }) else { continue };
+        if mine && !out.iter().any(|(i, _)| *i == h) {
+            let mut r = ref_of_chunk(ctx.project_id, &c);
+            r.source_field = f.label.clone();
+            r.source_section = Some(sec.clone());
+            out.push((h, r));
+        }
+    }
+    out
+}
+
+fn feature_ref(project_id: &str, ft: &crate::services::source_pages::ScopeFeature, f: &FieldInput) -> SourceRef {
+    SourceRef {
+        project_id: project_id.to_string(),
+        source_document_id: ft.page_id.clone(),
+        source_title: ft.title.clone(),
+        source_page_id: Some(ft.page_id.clone()),
+        source_document_type: Some("pengembang".into()),
+        source_version: ft.version.clone(),
+        source_section: ft.parts.first().cloned(),
+        source_field: f.label.clone(),
+        source_url: Some(ft.url.clone()),
+        retrieved_at: chrono::Utc::now().to_rfc3339(),
+        chunk_id: None,
+        similarity_score: None,
+        embedding_model: None,
+        priority: None,
+    }
+}
+
+/// Out-of-scope lines: the short lines under an out-of-scope heading, and the lines of the BRD and
+/// Pengembang pages that say a thing is out of scope. Table rows are not read.
+fn out_scope_lines(ctx: &DraftContext<'_>) -> Vec<(String, VectorChunk)> {
+    let mut out = scope_lines(ctx, &OUT_SCOPE_HEADS, &[], &["brd", "pengembang"], None);
+    for c in ctx.rag.project_chunks(ctx.project_id) {
+        let low = c.content.to_lowercase();
+        let mine = c.project_id.as_deref() == Some(ctx.project_id)
+            && c.embedding_model.as_deref() == Some(ctx.embedding_model)
+            && matches!(c.document_type.as_deref(), Some("brd" | "pengembang"))
+            && !ctx.excluded_sources.contains(&c.source_id)
+            && !c.content.contains(" | ")
+            && OUT_PHRASES.iter().any(|p| low.contains(p));
+        let text: String = c.content.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(250).collect();
+        if mine && out.len() < MAX_SCOPE_ITEMS && !out.iter().any(|(t, _)| *t == text) {
+            out.push((text, c));
+        }
+    }
+    out
+}
+
+/// TMP In Scope / Out Scope (user rule), worked out from the page BODIES, deterministic, no LLM:
+/// In Scope = scope sections of the BRD and the Pengembang pages, the RTM requirements, and the
+/// features the System Design child pages design (`source_pages::scope_features`: a page counts only
+/// when its body holds design content), joined without repeats; the BRD functional headings only
+/// when nothing else is found. Out Scope = explicit out-of-scope statements, else "-".
+/// Always Suggested, with a source ref (page, section, link) per item. `None` for any other field
+/// or when In Scope finds nothing (the normal pipeline answers).
+pub fn draft_scope(ctx: &DraftContext<'_>, f: &FieldInput, features: &[crate::services::source_pages::ScopeFeature]) -> Option<FieldDraft> {
+    if tmp_section(&f.section_path).map(|s| s.section) != Some(TmpSection::ItemsScope) || !is_fillable(f.class) {
+        return None;
+    }
+    let sec = Some("Items & Test Scope");
+    let l = f.label.as_deref()?.to_lowercase();
+    if l.contains("out scope") {
+        let lines = out_scope_lines(ctx);
+        if lines.is_empty() {
+            if f.existing.trim() == "-" {
+                return Some(base(f, sec, FieldStatus::Skipped, "tidak ada pernyataan out-of-scope di BRD/Pengembang; sudah \"-\"".into()));
+            }
+            let mut d = base(f, sec, FieldStatus::Suggested, "tidak ada pernyataan out-of-scope di BRD/Pengembang; diisi \"-\"; perlu konfirmasi user".into());
+            d.origin = Some(Origin::Composed);
+            d.proposed = Some("-".into());
+            return Some(d);
+        }
+        let items: Vec<String> = lines.iter().map(|(t, _)| t.clone()).collect();
+        let mut d = base(f, sec, FieldStatus::Suggested, "Disalin dari pernyataan out-of-scope di BRD/Pengembang; perlu konfirmasi user".into());
+        d.origin = Some(Origin::Extracted);
+        d.proposed = Some(bullets(&items));
+        d.sources = lines.iter().map(|(_, c)| { let mut r = ref_of_chunk(ctx.project_id, c); r.source_field = f.label.clone(); r }).collect();
+        return Some(d);
+    }
+    if !l.contains("in scope") {
+        return None;
+    }
+    let (mut items, mut refs): (Vec<String>, Vec<SourceRef>) = (vec![], vec![]);
+    let mut kinds: Vec<&str> = vec![];
+    let mark = |kinds: &mut Vec<&str>, k: &'static str, before: usize, now: usize| if now > before && !kinds.contains(&k) { kinds.push(k) };
+    let n = items.len();
+    for (t, c) in scope_lines(ctx, &IN_SCOPE_HEADS, &OUT_SCOPE_HEADS, &["pengembang", "brd"], None) {
+        let mut r = ref_of_chunk(ctx.project_id, &c);
+        r.source_field = f.label.clone();
+        add_item(&mut items, &mut refs, t, r);
+    }
+    mark(&mut kinds, "bagian ruang lingkup di BRD/Pengembang", n, items.len());
+    let n = items.len();
+    for (t, r) in rtm_items(ctx, f) {
+        add_item(&mut items, &mut refs, t, r);
+    }
+    mark(&mut kinds, "tabel Requirement Traceability Matrix", n, items.len());
+    let n = items.len();
+    for ft in features {
+        let name = if ft.parts.is_empty() { ft.name.clone() } else { format!("{} ({})", ft.name, ft.parts.join("; ")) };
+        // an item the other sources already name is kept as it is, without the page's headings
+        let covered = items.iter().any(|i| { let (iw, fw) = (word_set(i), word_set(&ft.name)); iw.is_subset(&fw) || fw.is_subset(&iw) });
+        if !covered {
+            add_item(&mut items, &mut refs, name, feature_ref(ctx.project_id, ft, f));
+        }
+    }
+    mark(&mut kinds, "isi page System Design", n, items.len());
+    if items.is_empty() {
+        let n = items.len();
+        for (t, r) in brd_feature_headings(ctx, f) {
+            add_item(&mut items, &mut refs, t, r);
+        }
+        mark(&mut kinds, "bagian kebutuhan fungsional di BRD", n, items.len());
     }
     if items.is_empty() {
         return None;
     }
-    let mut d = base(f, section, FieldStatus::Filled, "Disalin dari tabel Requirement Traceability Matrix di page Pengembang".into());
+    let mut d = base(f, sec, FieldStatus::Suggested, format!("Dianalisis dari {}; perlu konfirmasi user", kinds.join(", ")));
     d.origin = Some(Origin::Extracted);
-    d.proposed = Some(items.iter().map(|i| format!("- {i}")).collect::<Vec<_>>().join("\n"));
+    d.proposed = Some(bullets(&items));
     d.sources = refs;
     Some(d)
 }
-
 /// User rule for the TMP Test Basis table (deterministic, no retrieval, no LLM): the Information
 /// cell of the "Requirement" row links the BRD page the user entered, the one of the "System
 /// Design" row links the Pengembang child page titled "System Design" (else the Pengembang page).
@@ -681,7 +860,12 @@ pub fn draft_test_basis(
     d.link_field = true;
     d.proposed = Some(p.title.clone());
     d.target = Some(FieldTarget::PageLink { prefix: f.existing.trim().to_string(), space_key: p.space_key.clone() });
-    d.sources = vec![SourceRef {
+    d.sources = vec![page_source(project_id, p, doc_type, f)];
+    Some(d)
+}
+
+fn page_source(project_id: &str, p: &crate::services::source_pages::TestBasisPage, doc_type: &str, f: &FieldInput) -> SourceRef {
+    SourceRef {
         project_id: project_id.to_string(),
         source_document_id: p.page_id.clone(),
         source_title: p.title.clone(),
@@ -696,8 +880,79 @@ pub fn draft_test_basis(
         similarity_score: None,
         embedding_model: None,
         priority: None,
-    }];
-    Some(d)
+    }
+}
+
+/// What the TMP-only rules need besides the field.
+pub struct TmpRules<'a> {
+    /// Perencanaan: the BRD page. Pengembangan: the Pengembang page. `None` = page not read.
+    pub brd: Option<&'a crate::services::source_pages::TestBasisPage>,
+    pub pengembang: Option<&'a crate::services::source_pages::TestBasisPage>,
+}
+
+fn clean_label(s: &str) -> String {
+    s.trim().trim_end_matches('*').trim().to_lowercase()
+}
+
+/// (row, column) of a field label ("Perencanaan: Link"); a label without a row has an empty row.
+fn row_col(f: &FieldInput) -> (String, String) {
+    let l = f.label.as_deref().unwrap_or("");
+    match l.rsplit_once(": ") {
+        Some((r, c)) => (clean_label(r), clean_label(c)),
+        None => (String::new(), clean_label(l)),
+    }
+}
+
+/// TMP parts the user fills by hand (never generated, never Missing, not in the review list, so
+/// untouched on publish), matched by heading path and column/row name, case-insensitive:
+/// Constraint (Assumption stays generated), the UQA row, 5.1 Roles And Responsibilities, all of 6. Test
+/// Status Report (the UQA issue is only a hint in the preview, see uqa_lookup::hints), and 7. Approval Form.
+pub fn is_tmp_manual(f: &FieldInput) -> bool {
+    let heads: Vec<String> = f.section_path.iter().map(|h| h.to_lowercase()).collect();
+    let under = |k: &str| heads.iter().any(|h| h.contains(k));
+    let (row, col) = row_col(f);
+    under("approval form")
+        || under("roles and responsibilities")
+        || under("staffing")
+        || under("test status report")
+        || (under("assumption") && col == "constraint")
+        || row == "uqa"
+        || (row.is_empty() && col == "uqa")
+}
+
+/// TMP-only rules, in front of retrieval (no embedding, no LLM). `None` = the normal pipeline.
+/// 1. Manual parts: Skipped with `MANUAL_REASON`.
+/// 2. Checklist Perencanaan / Pengembangan: a page link, Composed + Suggested (as the gold TMP:
+///    a link to the BRD page / the Pengembang page in the "Link" column).
+pub fn draft_tmp_rules(project_id: &str, f: &FieldInput, x: &TmpRules<'_>) -> Option<FieldDraft> {
+    let sec = tmp_section(&f.section_path).map(|s| s.name);
+    if is_tmp_manual(f) {
+        return Some(base(f, sec, FieldStatus::Skipped, MANUAL_REASON.into()));
+    }
+    if !is_fillable(f.class) {
+        return None;
+    }
+    let (row, col) = row_col(f);
+    if col == "link" && f.section_path.is_empty() && matches!(row.as_str(), "perencanaan" | "pengembangan") {
+        let (page, missing, doc_type) = if row == "perencanaan" { (x.brd, "Page BRD tidak terbaca", "brd") } else { (x.pengembang, "Page Pengembang tidak terbaca", "pengembang") };
+        let sec = Some("Checklist");
+        let Some(p) = page else {
+            let mut d = base(f, sec, FieldStatus::Missing, missing.into());
+            d.link_field = true;
+            return Some(d);
+        };
+        let mut d = base(f, sec, FieldStatus::Suggested, format!("link ke {}; perlu konfirmasi user", p.title));
+        d.origin = Some(Origin::Composed);
+        d.link_field = true;
+        d.proposed = Some(p.title.clone());
+        let anchor = f.label.as_deref().and_then(|l| l.rsplit_once(": ")).map(|(r, _)| r.trim().to_string())?;
+        // text the template keeps before the placeholder ("Bagian : <Link>")
+        let prefix = f.existing.split_once("<Link>").map(|(p, _)| p.trim().to_string()).unwrap_or_default();
+        d.target = Some(FieldTarget::AnchoredCell { anchor, space_key: p.space_key.clone(), prefix });
+        d.sources = vec![page_source(project_id, p, doc_type, f)];
+        return Some(d);
+    }
+    None
 }
 /// Draft one field. `query` is the field's query embedding (or the reason it could not be made).
 /// The caller runs fields one after another (FR-009: no parallel generation).
@@ -776,6 +1031,9 @@ pub fn draft_field(
         };
     }
 
+    if let Some(d) = draft_scope(ctx, f, &[]) {
+        return d;
+    }
     // A dash in a required (starred) column is the answer "none": already filled, left as it is.
     if matches!(f.existing.trim(), "-" | "\u{2013}" | "\u{2014}") && f.label.as_deref().is_some_and(|l| l.trim_end().ends_with('*')) {
         return base(f, sec, FieldStatus::Skipped, "sudah diisi \"-\" (tidak ada); dihitung sebagai nilai".into());
@@ -783,11 +1041,6 @@ pub fn draft_field(
     // Links are addresses: never written from prose. The automatic link replacement or Edit does it.
     if crate::services::field_label::is_link_label(f.label.as_deref()) {
         return base(f, sec, FieldStatus::Missing, "ini kolom link; alamat tidak diambil dari teks sumber, isi manual lewat Edit".into());
-    }
-    if spec.map(|s| s.section) == Some(TmpSection::ItemsScope) && f.label.as_deref().is_some_and(|l| l.to_lowercase().contains("in scope")) {
-        if let Some(d) = scope_from_rtm(ctx, f, sec) {
-            return d;
-        }
     }
     let q = match query {
         Ok(q) if !q.is_empty() => q,
@@ -1524,7 +1777,7 @@ mod tests {
         f.section_path = vec!["3. Items & Test Scope".into(), "Feature / Requirement".into()];
         f.label = Some("In Scope *".into());
         let d = draft_field(&ctx(&rag, &ex), &f, Err("no embedding needed".into()), None);
-        assert_eq!(d.status, FieldStatus::Filled);
+        assert_eq!(d.status, FieldStatus::Suggested);
         assert_eq!(d.proposed.as_deref(), Some("- Update Parameter Prescreen\n- Update Parameter Dedup LOS"));
         assert_eq!(d.sources.len(), 2);
         drop(rag);
@@ -1809,6 +2062,300 @@ mod tests {
         assert!(rows[0].text.contains("Fitur yang diuji: Pre-Screening SLIK") && rows[0].text.contains("isi slik"));
         // nothing filled from the RTM: no items, no rows
         assert!(scope_items(&[]).is_empty());
+        drop(rag);
+        let _ = std::fs::remove_dir_all(p);
+    }
+
+    // ---- TMP rules: Checklist links, manual parts, Test Status (UQA), In / Out Scope ----
+
+    use crate::services::source_pages::TestBasisPage;
+    use crate::services::uqa_lookup::{Candidate, Lookup};
+
+    fn page(id: &str, title: &str, space: &str) -> TestBasisPage {
+        TestBasisPage { page_id: id.into(), title: title.into(), space_key: space.into(), url: format!("https://c.example/pages/viewpage.action?pageId={id}"), version: Some("3".into()), note: title.into() }
+    }
+
+    fn cand(key: &str, summary: &str, score: f64) -> Candidate {
+        Candidate { key: key.into(), summary: summary.into(), score }
+    }
+
+    struct NoEmbedding;
+    impl crate::services::template_classifier::SimilarityProvider for NoEmbedding {
+        fn similarity(&self, _: &str, _: &str) -> Result<f32, String> {
+            panic!("the template compared with itself needs no embedding")
+        }
+    }
+
+    /// Every field of the real TMP template, classified as the app does, with the draft of the TMP rules.
+    fn tmp_template_drafts(brd: Option<&TestBasisPage>, dev: Option<&TestBasisPage>) -> (String, Vec<(FieldInput, Option<FieldDraft>)>) {
+        let storage = std::fs::read_to_string(format!("{}/tests/fixtures/templates/tmp.xml", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let els = crate::services::template_parser::parse_storage(&storage);
+        let meta = crate::services::template_loader::official_metadata("tmp", &els);
+        let th = crate::models::template::Thresholds::new(0.9, 0.5);
+        let classes = crate::services::template_classifier::Classifier::new(&els, &meta, th, &NoEmbedding, &crate::services::template_classifier::NoProjectReference).classify_all(&els);
+        let rules = TmpRules { brd, pengembang: dev };
+        let out = els
+            .iter()
+            .zip(&classes)
+            .filter(|(e, _)| !e.kind.is_structure())
+            .map(|(el, cl)| {
+                let label = match (el.attrs.get("row"), &el.label) {
+                    (Some(r), Some(l)) => Some(format!("{r}: {l}")),
+                    (Some(r), None) => Some(r.clone()),
+                    _ => el.label.clone(),
+                };
+                let f = FieldInput { key: el.key.clone(), section_path: el.section_path.clone(), label, class: cl.class, existing: el.text.clone() };
+                let d = draft_tmp_rules("P1", &f, &rules);
+                (f, d)
+            })
+            .collect();
+        (storage, out)
+    }
+
+    fn by_label<'a>(v: &'a [(FieldInput, Option<FieldDraft>)], label: &str) -> Vec<&'a (FieldInput, Option<FieldDraft>)> {
+        v.iter().filter(|(f, _)| f.label.as_deref().map(clean_label).as_deref() == Some(label)).collect()
+    }
+
+    #[test]
+    fn checklist_perencanaan_and_pengembangan_link_the_source_pages_like_the_gold() {
+        let brd = page("200", "BRD 2026 043 Kartu Kredit", "BRD2022");
+        let dev = page("100", "CR261003_Pengembangan Instant Approval", "SKU");
+        let (storage, v) = tmp_template_drafts(Some(&brd), Some(&dev));
+        for (label, p, doc_type, current) in [("perencanaan: link", &brd, "brd", "<Link>"), ("pengembangan: link", &dev, "pengembang", "Bagian : <Link>")] {
+            let hits = by_label(&v, label);
+            assert_eq!(hits.len(), 1, "{label}");
+            let (f, d) = hits[0];
+            let d = d.as_ref().expect(label);
+            // no retrieval, no LLM: Composed + Suggested, a link field with the source page
+            assert_eq!((d.status, d.origin, d.link_field), (FieldStatus::Suggested, Some(Origin::Composed), true), "{label}");
+            assert_eq!(d.proposed.as_deref(), Some(p.title.as_str()));
+            assert_eq!(d.sources.len(), 1);
+            assert_eq!((d.sources[0].source_page_id.as_deref(), d.sources[0].source_document_type.as_deref()), (Some(p.page_id.as_str()), Some(doc_type)));
+            assert!(!d.is_fact(), "Suggested is never published as fact");
+            // the target finds the placeholder cell of its own row and writes an ac:link like the gold
+            let t = d.target.as_ref().unwrap();
+            assert_eq!(tv::read(&storage, t).as_deref(), Some(current));
+            assert_eq!(f.existing, current);
+            let w = tv::write(&storage, t, &p.title).unwrap();
+            assert!(w.contains(&format!(r#"<ri:page ri:space-key="{}" ri:content-title="{}" />"#, p.space_key, p.title)), "{w}");
+            // Pengembangan keeps the template prefix "Bagian :" before the link; Perencanaan has none
+            assert_eq!(w.contains("<p>Bagian : <ac:link>"), label.starts_with("pengembangan"), "{w}");
+        }
+        // both rows written one after the other (as the publish does) still find their cells
+        let mut body = storage.clone();
+        for label in ["perencanaan: link", "pengembangan: link"] {
+            let t = by_label(&v, label)[0].1.as_ref().unwrap().target.clone().unwrap();
+            let title = if label.starts_with("perencanaan") { &brd.title } else { &dev.title };
+            body = tv::write(&body, &t, title).unwrap();
+        }
+        assert_eq!(body.matches("<ac:link><ri:page ").count(), 2);
+        // the first column keeps its fixed choices; the other rows (Jira, CM, DAST) are not touched by this rule
+        for (f, d) in &v {
+            let l = f.label.as_deref().map(clean_label).unwrap_or_default();
+            if l == "checklist" || l == "jira: link" || l == "cm: link" || l == "dast: link" {
+                assert!(d.is_none(), "{l}");
+            }
+        }
+        // a page that could not be read is Missing with the reason, never invented
+        let (_, v) = tmp_template_drafts(None, None);
+        let d = by_label(&v, "perencanaan: link")[0].1.as_ref().unwrap();
+        assert_eq!((d.status, d.reason.as_str(), d.proposed.is_none()), (FieldStatus::Missing, "Page BRD tidak terbaca", true));
+        let d = by_label(&v, "pengembangan: link")[0].1.as_ref().unwrap();
+        assert_eq!((d.status, d.reason.as_str()), (FieldStatus::Missing, "Page Pengembang tidak terbaca"));
+    }
+
+    #[test]
+    fn manual_parts_are_skipped_not_missing_and_never_reach_the_review_list() {
+        let brd = page("200", "BRD", "B");
+        let (_, v) = tmp_template_drafts(Some(&brd), Some(&brd));
+        let manual: Vec<_> = v.iter().filter(|(f, d)| d.as_ref().is_some_and(|d| d.reason == MANUAL_REASON) && is_tmp_manual(f)).collect();
+        assert!(manual.len() >= 10, "{}", manual.len());
+        for (f, d) in &manual {
+            let d = d.as_ref().unwrap();
+            assert_eq!((d.status, d.proposed.is_none(), d.sources.is_empty()), (FieldStatus::Skipped, true, true), "{:?}", f.label);
+            // the review list shows only what the generator did not skip: so publish never touches it
+            let json = serde_json::to_value(d).unwrap();
+            assert!(crate::commands::qa_workflow::to_suggestion(serde_json::from_value(json).unwrap()).is_none());
+        }
+        let in_section = |h: &str| v.iter().filter(|(f, _)| f.section_path.iter().any(|p| p.to_lowercase().contains(h))).collect::<Vec<_>>();
+        for h in ["approval form", "staffing", "roles and responsibilities", "test status report"] {
+            let all = in_section(h);
+            // the Approval Form table holds only header cells in the template: nothing to generate
+            assert!(!all.is_empty() || h == "approval form", "{h}");
+            assert!(all.iter().all(|(_, d)| d.as_ref().is_some_and(|d| d.status == FieldStatus::Skipped && d.reason == MANUAL_REASON)), "{h}");
+        }
+        // 6. Test Status Report: all manual, including Test Status & Progress
+        let status = in_section("test status report");
+        assert!(status.len() >= 4 && status.iter().all(|(_, d)| d.as_ref().is_some_and(|d| d.reason == MANUAL_REASON)));
+        // Constraint is manual, Assumption is not; the UQA row of the Checklist is manual
+        let col = |name: &str| v.iter().filter(|(f, _)| row_col(f).1 == name).collect::<Vec<_>>();
+        let c = col("constraint");
+        assert!(!c.is_empty() && c.iter().all(|(_, d)| d.as_ref().is_some_and(|d| d.reason == MANUAL_REASON)));
+        let a = col("assumption");
+        assert!(!a.is_empty() && a.iter().all(|(_, d)| d.is_none()));
+        let u = by_label(&v, "uqa: link");
+        assert!(!u.is_empty() && u.iter().all(|(_, d)| d.as_ref().is_some_and(|d| d.reason == MANUAL_REASON)));
+        // In Scope / Out Scope and Test Basis are not manual
+        for l in ["in scope", "out scope"] {
+            assert!(by_label(&v, l).iter().all(|(f, d)| d.is_none() && !is_tmp_manual(f)), "{l}");
+        }
+        // manual-only rules apply to TMP only: a SIT field under an "Approval" heading is not claimed here
+        assert!(!is_tmp_manual(&FieldInput { key: "k".into(), section_path: vec!["Test Strategy".into()], label: Some("Approval: Link".into()), class: ContentClass::EmptyField, existing: String::new() }));
+    }
+
+    #[test]
+    fn test_status_report_and_uqa_row_are_manual_and_the_uqa_hint_is_never_a_value() {
+        use crate::services::uqa_lookup::hints;
+        let (_, v) = tmp_template_drafts(None, None);
+        let status: Vec<_> = v.iter().filter(|(f, _)| f.section_path.iter().any(|h| h.to_lowercase().contains("test status report"))).collect();
+        assert!(status.len() >= 4, "info (3) + Test Status & Progress");
+        for (f, d) in &status {
+            let d = d.as_ref().unwrap_or_else(|| panic!("{:?}", f.label));
+            // no value, no candidate, not Missing, not in the review list: nothing to publish
+            assert_eq!((d.status, d.reason.as_str(), d.proposed.is_none(), d.sources.is_empty(), d.target.is_none()), (FieldStatus::Skipped, MANUAL_REASON, true, true, true));
+        }
+        assert!(status.iter().any(|(f, _)| f.label.as_deref().is_some_and(|l| l.to_lowercase().starts_with("test status"))));
+        // the hint: top 3 candidates, read only, text for the preview
+        let c = |k: &str, s: &str, sc: f64| Candidate { key: k.into(), summary: s.into(), score: sc };
+        let amb = Lookup::Ambiguous { candidates: vec![c("UQA26-1", "satu", 0.7), c("UQA26-2", "dua", 0.6), c("UQA26-3", "tiga", 0.5)], jql: "q".into() };
+        assert_eq!(hints(&amb), vec!["Kandidat UQA dari Jira: UQA26-1 - satu", "Kandidat UQA dari Jira: UQA26-2 - dua", "Kandidat UQA dari Jira: UQA26-3 - tiga"]);
+        let m = Lookup::Match { best: c("UQA26-9", "sembilan", 1.0), jql: "q".into(), others: vec![c("UQA26-8", "delapan", 0.3), c("UQA26-7", "tujuh", 0.2), c("UQA26-6", "enam", 0.1)] };
+        assert_eq!(hints(&m).len(), 3);
+        // Jira down, not configured or nothing found: no hint and no error
+        assert!(hints(&Lookup::Unavailable("x".into())).is_empty() && hints(&Lookup::NoMatch { jql: "q".into() }).is_empty());
+        // the hint is text in the preview notes; no draft field carries a Jira value
+        assert!(v.iter().all(|(_, d)| d.as_ref().is_none_or(|d| d.sources.iter().all(|s| s.source_document_type.as_deref() != Some("jira")))));
+    }
+    fn scope_field(label: &str, existing: &str) -> FieldInput {
+        let mut f = field(ContentClass::TemplateExample, "Items & Test Scope");
+        f.section_path = vec!["3. Items & Test Scope".into(), "Feature / Requirement".into()];
+        f.label = Some(label.into());
+        f.existing = existing.into();
+        f
+    }
+
+    fn text_chunk(id: &str, doc_type: &str, section: &str, content: &str) -> VectorChunk {
+        let mut c = chunk(id, "P1", M, doc_type, vec![1.0, 0.0]);
+        c.section = Some(section.into());
+        c.content = content.into();
+        c
+    }
+
+    #[test]
+    fn in_scope_joins_the_rtm_and_the_brd_scope_section_and_out_scope_comes_from_exclusions() {
+        let (rag, p) = store();
+        rag.upsert_chunk(rtm_chunk("r1", "Requirement Traceability Matrix (RTM)", "1 | Update Parameter Prescreen | BRD 2.1.3 | Design A")).unwrap();
+        // BRD scope section: a new item, one the RTM already names, a caption, a table row and a line of another section
+        rag.upsert_chunk(text_chunk("s1", "brd", "2. Kebutuhan > B. Ruang Lingkup Pengembangan", "Redirect halaman portal lama")).unwrap();
+        rag.upsert_chunk(text_chunk("s2", "brd", "2. Kebutuhan > B. Ruang Lingkup Pengembangan", "Update Parameter Prescreen")).unwrap();
+        rag.upsert_chunk(text_chunk("s3", "brd", "2. Kebutuhan > B. Ruang Lingkup Pengembangan", "OLD ARCHITECTURE")).unwrap();
+        rag.upsert_chunk(text_chunk("s4", "brd", "2. Kebutuhan > B. Ruang Lingkup Pengembangan", "OS | Ubuntu 12 | Ubuntu 24 | -")).unwrap();
+        rag.upsert_chunk(text_chunk("s5", "brd", "3. Non Fungsional", "Volume transaksi per hari")).unwrap();
+        // exclusions
+        rag.upsert_chunk(text_chunk("o1", "brd", "2.2.6 Hal-Hal Lain > Di Luar Lingkup", "Integrasi dengan sistem pelaporan OJK")).unwrap();
+        let ex = HashSet::new();
+        let c = ctx(&rag, &ex);
+        let d = draft_field(&c, &scope_field("In Scope *", "Filtering data pengiriman notifikasi"), Err("not needed".into()), None);
+        assert_eq!((d.status, d.origin), (FieldStatus::Suggested, Some(Origin::Extracted)));
+        assert_eq!(d.proposed.as_deref(), Some("- Redirect halaman portal lama\n- Update Parameter Prescreen"));
+        assert_eq!(d.sources.len(), 2);
+        assert!(d.sources.iter().all(|s| s.project_id == "P1"));
+        let o = draft_field(&c, &scope_field("Out Scope *", "-"), Err("not needed".into()), None);
+        assert_eq!((o.status, o.origin), (FieldStatus::Suggested, Some(Origin::Extracted)));
+        assert_eq!(o.proposed.as_deref(), Some("- Integrasi dengan sistem pelaporan OJK"));
+        assert_eq!(o.sources.len(), 1);
+        // the exclusion line is not an in-scope item even though its heading says "lingkup"
+        assert!(!d.proposed.as_deref().unwrap().contains("OJK"));
+        // no exclusion section: "-" (Suggested), or left alone when the cell already says "-"
+        let (rag2, p2) = store();
+        let c2 = ctx(&rag2, &ex);
+        let o = draft_field(&c2, &scope_field("Out Scope *", "Contoh: fitur lain"), Err("not needed".into()), None);
+        assert_eq!((o.status, o.proposed.as_deref(), o.sources.len()), (FieldStatus::Suggested, Some("-"), 0));
+        let o = draft_field(&c2, &scope_field("Out Scope *", "-"), Err("not needed".into()), None);
+        assert_eq!((o.status, o.proposed.is_none()), (FieldStatus::Skipped, true));
+        // another project's page never counts
+        let mut foreign = text_chunk("f1", "brd", "Di Luar Lingkup", "Fitur milik project lain");
+        foreign.project_id = Some("P2".into());
+        rag2.upsert_chunk(foreign).unwrap();
+        assert_eq!(draft_field(&c2, &scope_field("Out Scope *", "-"), Err("x".into()), None).status, FieldStatus::Skipped);
+        drop((rag, rag2));
+        let _ = (std::fs::remove_dir_all(p), std::fs::remove_dir_all(p2));
+    }
+
+    use crate::services::source_pages::ScopeFeature;
+
+    fn feat(id: &str, name: &str, parts: &[&str]) -> ScopeFeature {
+        ScopeFeature { name: name.into(), parts: parts.iter().map(|p| p.to_string()).collect(), page_id: id.into(), title: format!("CR1_Functional Requirement Design - {name}"), url: format!("https://c.example/pages/viewpage.action?pageId={id}"), version: Some("2".into()) }
+    }
+
+    #[test]
+    fn in_scope_is_worked_out_from_the_page_bodies_and_stays_suggested_with_a_link() {
+        let (rag, p) = store();
+        // RTM table, a BRD scope line, and a System Design feature page whose body was read
+        rag.upsert_chunk(rtm_chunk("r1", "Requirement Traceability Matrix (RTM)", "1 | Update Parameter Prescreen | BRD 2.1.3 | Design A")).unwrap();
+        rag.upsert_chunk(text_chunk("s1", "brd", "2. Kebutuhan > B. Ruang Lingkup Pengembangan", "Redirect halaman portal lama")).unwrap();
+        let ex = HashSet::new();
+        let c = ctx(&rag, &ex);
+        let feats = vec![
+            feat("f1", "Update Parameter Prescreen", &["Tambah Parameter Automasi"]), // already in the RTM: not repeated
+            feat("f2", "Dashboard URL Referral", &["Buat Referral Baru", "Referral Dashboard"]),
+        ];
+        let d = draft_scope(&c, &scope_field("In Scope *", "Filtering"), &feats).unwrap();
+        assert_eq!((d.status, d.origin), (FieldStatus::Suggested, Some(Origin::Extracted)));
+        assert_eq!(d.proposed.as_deref(), Some("- Redirect halaman portal lama\n- Update Parameter Prescreen\n- Dashboard URL Referral (Buat Referral Baru; Referral Dashboard)"));
+        // one source ref per item, the feature one links the page the body was read from
+        assert_eq!(d.sources.len(), 3);
+        let s = &d.sources[2];
+        assert_eq!((s.source_page_id.as_deref(), s.source_section.as_deref(), s.project_id.as_str()), (Some("f2"), Some("Buat Referral Baru"), "P1"));
+        assert!(s.source_url.as_deref().is_some_and(|u| u.ends_with("pageId=f2")));
+        assert!(d.reason.contains("isi page System Design") && d.reason.contains("Requirement Traceability Matrix"), "{}", d.reason);
+        assert!(!d.is_fact());
+        // other fields are not scope fields
+        assert!(draft_scope(&c, &field(ContentClass::EmptyField, "Product Risk"), &feats).is_none());
+        drop(rag);
+        let _ = std::fs::remove_dir_all(p);
+    }
+
+    #[test]
+    fn in_scope_falls_back_to_brd_functional_headings_and_gives_nothing_without_any_body() {
+        let (rag, p) = store();
+        let ex = HashSet::new();
+        // nothing at all (an empty page, or pages that only list their children, give no features)
+        assert!(draft_scope(&ctx(&rag, &ex), &scope_field("In Scope *", "x"), &[]).is_none());
+        rag.upsert_chunk(text_chunk("b1", "brd", "2. Kebutuhan Fungsional > A. Pengembangan Automasi Pre-Washed", "Isi bagian A dari BRD.")).unwrap();
+        rag.upsert_chunk(text_chunk("b2", "brd", "2. Kebutuhan Fungsional > B. Pengembangan UI/UX di BRImo > Input & Output", "Isi bagian B dari BRD.")).unwrap();
+        rag.upsert_chunk(text_chunk("b3", "brd", "3. Kebutuhan Non Fungsional > A. Volume Transaksi", "Isi NFR.")).unwrap();
+        let d = draft_scope(&ctx(&rag, &ex), &scope_field("In Scope *", "x"), &[]).unwrap();
+        assert_eq!(d.proposed.as_deref(), Some("- Pengembangan Automasi Pre-Washed\n- Pengembangan UI/UX di BRImo"));
+        assert!(d.reason.contains("kebutuhan fungsional di BRD"));
+        drop(rag);
+        let _ = std::fs::remove_dir_all(p);
+    }
+
+    #[test]
+    fn out_scope_comes_from_explicit_statements_else_a_dash() {
+        let (rag, p) = store();
+        let ex = HashSet::new();
+        let o = draft_scope(&ctx(&rag, &ex), &scope_field("Out Scope *", "Contoh fitur lain"), &[]).unwrap();
+        assert_eq!((o.status, o.proposed.as_deref(), o.sources.len()), (FieldStatus::Suggested, Some("-"), 0));
+        // a dash that is already there is left alone
+        assert_eq!(draft_scope(&ctx(&rag, &ex), &scope_field("Out Scope *", "-"), &[]).unwrap().status, FieldStatus::Skipped);
+        // a statement inside a paragraph, and a line under an out-of-scope heading; a table row and another project do not count
+        rag.upsert_chunk(text_chunk("o1", "pengembang", "1. Pendahuluan", "Migrasi data historis berada di luar ruang lingkup pengembangan ini.")).unwrap();
+        rag.upsert_chunk(text_chunk("o2", "brd", "2.2.6 Hal Lain > Out of Scope", "Integrasi dengan sistem pelaporan OJK")).unwrap();
+        rag.upsert_chunk(text_chunk("o3", "brd", "Tabel", "Fitur | di luar lingkup | catatan")).unwrap();
+        let mut foreign = text_chunk("o4", "brd", "Out of Scope", "Fitur milik project lain");
+        foreign.project_id = Some("P2".into());
+        rag.upsert_chunk(foreign).unwrap();
+        let o = draft_scope(&ctx(&rag, &ex), &scope_field("Out Scope *", "-"), &[]).unwrap();
+        assert_eq!(o.status, FieldStatus::Suggested);
+        let v = o.proposed.unwrap();
+        assert!(v.contains("- Migrasi data historis berada di luar ruang lingkup") && v.contains("- Integrasi dengan sistem pelaporan OJK"), "{v}");
+        assert!(!v.contains("catatan") && !v.contains("project lain"), "{v}");
+        assert_eq!(o.sources.len(), 2);
+        // In Scope never takes the out-of-scope line
+        let d = draft_scope(&ctx(&rag, &ex), &scope_field("In Scope *", "x"), &[]);
+        assert!(d.map_or(true, |d| !d.proposed.unwrap_or_default().contains("OJK")));
         drop(rag);
         let _ = std::fs::remove_dir_all(p);
     }

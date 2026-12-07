@@ -113,14 +113,23 @@ impl JiraClient {
     pub async fn search_issues_paginated(&self, jql: &str, fields: &str) -> Result<Vec<Value>> {
         const PAGE_SIZE: u32 = 200;
         let mut out = Vec::new();
+        let count_response: Value = self.api.get_json("/search", &[
+            ("jql", jql.to_string()),
+            ("maxResults", "0".to_string()),
+            ("fields", "id".to_string()),
+        ]).await?;
+        let total = count_response.get("total").and_then(|t| t.as_u64()).unwrap_or(0);
+        eprintln!("[jira search] JQL total={total}: {jql}");
         let mut start_at: u32 = 0;
-        loop {
+        while (start_at as u64) < total {
+            let remaining = total.saturating_sub(start_at as u64);
+            let page_size = remaining.min(PAGE_SIZE as u64) as u32;
             let v: Value = self
                 .api
                 .get_json("/search", &[
                     ("jql", jql.to_string()),
                     ("startAt", start_at.to_string()),
-                    ("maxResults", PAGE_SIZE.to_string()),
+                    ("maxResults", page_size.to_string()),
                     ("fields", fields.to_string()),
                 ])
                 .await?;
@@ -596,13 +605,72 @@ impl JiraClient {
         &self,
         test_exec_key: &str,
     ) -> Result<Vec<XrayTestRun>> {
-        let path = format!("/testexec/{test_exec_key}/test?detailed=true");
-        let data = self
-            .xray
-            .get_json_or_none(&path, &[])
-            .await
-            .unwrap_or(Value::Null);
-        let arr = data.as_array().cloned().unwrap_or_default();
+        let path = format!("/testexec/{test_exec_key}/test");
+        const PAGE_SIZE: usize = 200;
+        let mut arr: Vec<Value> = Vec::new();
+        let mut start_at = 0usize;
+        loop {
+            let query = [
+                ("detailed", "true".to_string()),
+                ("offset", start_at.to_string()),
+                ("limit", PAGE_SIZE.to_string()),
+            ];
+            eprintln!("[xray tests] GET {path} startAt={start_at} maxResults={PAGE_SIZE}");
+            let data = match self.xray.get_json_or_none(&path, &query).await {
+                Some(data) => data,
+                None => {
+                    eprintln!("[xray tests] Raven failed; fallback JQL for {test_exec_key}");
+                    let jql = format!("issue in testExecutionTests(\"{test_exec_key}\")");
+                    let issues = self.search_issues_paginated(&jql, "summary").await?;
+                    return Ok(issues.into_iter().filter_map(|issue| {
+                        issue["key"].as_str().map(|key| XrayTestRun {
+                            id: 0,
+                            key: key.to_string(),
+                            status: "TODO".to_string(),
+                            assignee: None,
+                            defects: None,
+                        })
+                    }).collect());
+                }
+            };
+            let page = data.as_array().ok_or_else(|| {
+                ServiceError::Api(format!("Response Xray bukan array untuk {test_exec_key}: {data}"))
+            })?;
+            let count = page.len();
+            eprintln!("[xray tests] RESPONSE {test_exec_key}: {count} test run(s)");
+            let known_keys: std::collections::HashSet<String> = arr
+                .iter()
+                .filter_map(|test| test["key"].as_str().map(str::to_uppercase))
+                .collect();
+            let new_tests: Vec<Value> = page
+                .iter()
+                .filter(|test| test["key"].as_str().map(|key| !known_keys.contains(&key.to_uppercase())).unwrap_or(false))
+                .cloned()
+                .collect();
+            if new_tests.is_empty() {
+                if arr.is_empty() {
+                    // Genuinely empty execution — nothing to paginate.
+                    break;
+                }
+                eprintln!("[xray tests] {test_exec_key}: pagination ignored; fallback JQL");
+                let jql = format!("issue in testExecutionTests(\"{test_exec_key}\")");
+                let issues = self.search_issues_paginated(&jql, "summary").await?;
+                return Ok(issues.into_iter().filter_map(|issue| {
+                    issue["key"].as_str().map(|key| XrayTestRun {
+                        id: 0,
+                        key: key.to_string(),
+                        status: "TODO".to_string(),
+                        assignee: None,
+                        defects: None,
+                    })
+                }).collect());
+            }
+            let added = new_tests.len();
+            arr.extend(new_tests);
+            if count < PAGE_SIZE { break; }
+            start_at += added;
+        }
+        eprintln!("[xray tests] {test_exec_key}: {} total test run(s)", arr.len());
         let runs = arr
             .iter()
             .map(|t| XrayTestRun {

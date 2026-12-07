@@ -66,7 +66,13 @@ export default function DocumentationSync() {
     setImportTcList([]);
     setImportSelected(new Set());
     try {
-      const tcs = await window.qaBuddy.getTestCasesByTeKey(importTeKey.trim().toUpperCase());
+      const teKey = importTeKey.trim().toUpperCase();
+      const tcs = await window.qaBuddy.getTestCasesByTeKey(teKey);
+      tcs.sort((a, b) => {
+        const rankDiff = (a.xray_rank ?? Number.MAX_SAFE_INTEGER) -
+          (b.xray_rank ?? Number.MAX_SAFE_INTEGER);
+        return rankDiff || a.tc_key.localeCompare(b.tc_key, undefined, { numeric: true });
+      });
       if (tcs.length === 0) {
         setImportError(`Tidak ada test case ditemukan untuk TE Key: ${importTeKey.trim().toUpperCase()}`);
       } else {
@@ -83,12 +89,19 @@ export default function DocumentationSync() {
     if (importSelected.size === 0) return;
     setImportingToForm(true);
     setImportError(null);
-    const selectedKeys = [...importSelected];
+    const selectedKeys = importTcList
+      .filter((tc) => importSelected.has(tc.tc_key))
+      .sort((a, b) => (a.xray_rank ?? Number.MAX_SAFE_INTEGER) - (b.xray_rank ?? Number.MAX_SAFE_INTEGER))
+      .map((tc) => tc.tc_key);
     try {
       const details = await window.qaBuddy.fetchTcDetailsBatch(selectedKeys);
+      const detailByKey = new Map(details.map((detail) => [detail.issueKey, detail]));
+      const orderedDetails = selectedKeys
+        .map((key) => detailByKey.get(key))
+        .filter((detail): detail is NonNullable<typeof detail> => Boolean(detail));
       const jiraBaseUrl = config?.jira?.baseUrl?.replace(/\/$/, "") ?? "";
       const startNo = confEntries.filter((e) => e.testCaseNo.trim()).length;
-      const newEntries = details.map((d, idx) => {
+      const newEntries = orderedDetails.map((d, idx) => {
         const category = (d.labels ?? []).find((l) =>
           ["TC_HAPPY", "TC_UNHAPPY", "TC_REGRESSION"].includes(l)
         ) ?? "TC_HAPPY";
@@ -870,7 +883,7 @@ export default function DocumentationSync() {
                     }}
                   >
                     <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--on-surface)' }}>{tc.tc_key}</div>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--on-surface)' }}>{tc.xray_rank != null ? `${tc.xray_rank}. ` : ""}{tc.tc_key}</div>
                       {tc.title && <div style={{ fontSize: 12, color: 'var(--on-surface-variant)', marginTop: 2 }}>{tc.title}</div>}
                     </div>
                     <input

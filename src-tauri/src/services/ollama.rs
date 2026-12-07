@@ -149,24 +149,25 @@ impl OllamaClient {
         ))
     }
 
+    /// Every model `/api/tags` returns, names exactly as Ollama shows them, sorted.
+    /// Unlike `get_available_models`, a failure is reported instead of becoming an empty list.
+    pub async fn list_models(&self) -> std::result::Result<Vec<String>, String> {
+        let url = format!("{}/api/tags", self.endpoint);
+        let fail = |why: String| format!("Tidak bisa membaca daftar model dari Ollama di {} ({why}). Pastikan Ollama berjalan.", self.endpoint);
+        let client = self.short_client().map_err(|e| fail(e.to_string()))?;
+        let resp = client.get(&url).send().await.map_err(|e| fail(e.to_string()))?;
+        if !resp.status().is_success() {
+            return Err(fail(format!("HTTP {}", resp.status())));
+        }
+        let parsed: TagsResponse = resp.json().await.map_err(|e| fail(e.to_string()))?;
+        let mut names: Vec<String> = parsed.models.into_iter().map(|m| m.name).collect();
+        names.sort();
+        names.dedup();
+        Ok(names)
+    }
+
     pub async fn get_available_models(&self) -> Vec<String> {
-        let client = match self.short_client() {
-            Ok(c) => c,
-            Err(_) => return vec![],
-        };
-        let resp = match client
-            .get(format!("{}/api/tags", self.endpoint))
-            .send()
-            .await
-        {
-            Ok(r) => r,
-            Err(_) => return vec![],
-        };
-        let parsed: TagsResponse = match resp.json().await {
-            Ok(t) => t,
-            Err(_) => return vec![],
-        };
-        parsed.models.into_iter().map(|m| m.name).collect()
+        self.list_models().await.unwrap_or_default()
     }
 
     pub async fn generate_text(
@@ -543,9 +544,8 @@ impl OllamaService {
         client.validate_connection().await
     }
 
-    pub async fn get_models(&self, endpoint: &str) -> Vec<String> {
-        let client = OllamaClient::new(endpoint, "");
-        client.get_available_models().await
+    pub async fn get_models(&self, endpoint: &str) -> std::result::Result<Vec<String>, String> {
+        OllamaClient::new(endpoint, "").list_models().await
     }
 
     pub async fn client_for(&self, endpoint: &str, model: &str) -> OllamaClient {
@@ -1194,6 +1194,28 @@ pub(crate) mod embed_tests {
                 (404, "404 page not found".to_string())
             }
         })
+    }
+
+    #[tokio::test]
+    async fn list_models_returns_every_tag_sorted() {
+        let h: Handler = Arc::new(|_, _| {
+            let names = ["nomic-embed-text:latest", "bge-m3:latest", "embeddinggemma:latest", "gemma3:4b-it-qat"];
+            let models: Vec<_> = names.iter().map(|n| serde_json::json!({ "name": n, "model": n })).collect();
+            (200, serde_json::json!({ "models": models }).to_string())
+        });
+        let (url, _) = mock_ollama(h).await;
+        let got = OllamaClient::new(&url, "").list_models().await.unwrap();
+        assert_eq!(got, vec!["bge-m3:latest", "embeddinggemma:latest", "gemma3:4b-it-qat", "nomic-embed-text:latest"]);
+    }
+
+    #[tokio::test]
+    async fn list_models_reports_unreachable_and_http_errors() {
+        let err = OllamaClient::new("http://127.0.0.1:1", "").list_models().await.unwrap_err();
+        assert!(err.contains("Pastikan Ollama berjalan"), "{err}");
+        let h: Handler = Arc::new(|_, _| (500, "boom".to_string()));
+        let (url, _) = mock_ollama(h).await;
+        let err = OllamaClient::new(&url, "").list_models().await.unwrap_err();
+        assert!(err.contains("HTTP 500"), "{err}");
     }
 
     #[tokio::test]

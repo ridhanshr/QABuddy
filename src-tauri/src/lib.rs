@@ -1,4 +1,4 @@
-mod commands;
+﻿mod commands;
 mod config;
 #[allow(dead_code)]
 mod models;
@@ -61,7 +61,7 @@ pub fn run() {
             }
 
             // Load .env from the project root (dev) or app bundle dir (prod).
-            // Errors are non-fatal — env vars may already be set in the environment.
+            // Errors are non-fatal â€” env vars may already be set in the environment.
             let _ = dotenvy::dotenv();
 
             // db_pool starts as None; a background task fills it after the UI is ready.
@@ -154,6 +154,7 @@ pub fn run() {
             commands::qa_assistant::qa_list_projects,
             commands::qa_assistant::qa_select_project,
             commands::qa_assistant::qa_get_project,
+            commands::qa_assistant::qa_suggest_document_id,
             commands::qa_assistant::qa_list_documents,
             commands::qa_assistant::qa_list_document_types,
             commands::qa_assistant::qa_list_templates,
@@ -270,6 +271,13 @@ pub fn run() {
             commands::qa_workflow::qa_wf_update_settings,
             commands::qa_workflow::qa_wf_review,
             commands::qa_workflow::qa_wf_coverage,
+            commands::qa_coverage::qa_cov_analyze,
+            commands::qa_coverage::qa_cov_cancel,
+            commands::qa_coverage::qa_cov_discover,
+            commands::qa_coverage::qa_cov_load_state,
+            commands::qa_coverage::qa_cov_save_override,
+            commands::qa_coverage::qa_cov_add_suggestion,
+            commands::qa_coverage::qa_cov_remove_suggestion,
             commands::qa_workflow::qa_wf_publish,
             commands::qa_workflow::qa_wf_cancel_publication,
             commands::qa_workflow::qa_wf_remote_diff,

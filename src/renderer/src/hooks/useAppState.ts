@@ -247,6 +247,8 @@ export function useAppState(loggedInUser: string = "", jiraToken: string = "", c
   const [ollamaModels, setOllamaModels] = useState<string[]>([]);
   const [chatAttachments, setChatAttachments] = useState<{ name: string; text: string }[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
+  const [ollamaModelsError, setOllamaModelsError] = useState("");
+  const [modelsRefresh, setModelsRefresh] = useState(0);
   const [manualLoading, setManualLoading] = useState(false);
   const [manualProgress, setManualProgress] = useState("Menyiapkan pengiriman...");
   const [progressHidden, setProgressHidden] = useState(false);
@@ -590,6 +592,7 @@ export function useAppState(loggedInUser: string = "", jiraToken: string = "", c
     if (activeView === "settings") {
       if (typeof window.qaBuddy.getOllamaModels === "function") {
         setModelsLoading(true);
+        setOllamaModelsError("");
         void window.qaBuddy.getOllamaModels(config.ollama.endpoint)
           .then((models) => {
             setOllamaModels(models);
@@ -618,13 +621,15 @@ export function useAppState(loggedInUser: string = "", jiraToken: string = "", c
 
             setModelsLoading(false);
           })
-          .catch(() => {
+          .catch((err) => {
             setOllamaModels([]);
+            setOllamaModelsError(String(err?.message ?? err));
             setModelsLoading(false);
           });
       }
     }
-  }, [activeView, config.ollama.endpoint]);
+  }, [activeView, config.ollama.endpoint, modelsRefresh]);
+  const refreshOllamaModels = useCallback(() => setModelsRefresh((n) => n + 1), []);
 
   const loadRagStats = useCallback(async () => {
     try {
@@ -3233,6 +3238,8 @@ export function useAppState(loggedInUser: string = "", jiraToken: string = "", c
     setChatAttachments,
     modelsLoading,
     setModelsLoading,
+    ollamaModelsError,
+    refreshOllamaModels,
     manualLoading,
     setManualLoading,
     manualProgress,

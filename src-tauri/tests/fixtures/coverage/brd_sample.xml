@@ -1,0 +1,59 @@
+<h1>DAFTAR ISI</h1>
+<p><ac:structured-macro ac:name="toc"><ac:parameter ac:name="maxLevel">3</ac:parameter></ac:structured-macro></p>
+<h1>1. Penjelasan Mengenai Sistem Aplikasi / Produk TI</h1>
+<p>Paragraf pengantar yang tidak boleh menjadi requirement karena bukan bagian yang dicari.</p>
+<h1>2. Kebutuhan Fungsional</h1>
+<p>Dalam rangka mendukung transformasi digital layanan kartu kredit diperlukan penyederhanaan proses pengajuan melalui proyek Contoh Approval.</p>
+<p>Latar Belakang</p>
+<h3>A. Pengembangan Automasi Whitelist</h3>
+<ul><li>Screening Awal Whitelist</li><li>Credit Scoring</li><li>Scheduler proses screening</li></ul>
+<h3>B. Pengembangan UI/UX Aplikasi</h3>
+<ul><li>Personalized Offering</li><li>Fitur Hanya Di Daftar Nama</li></ul>
+<h2>2.1 Proses Bisnis</h2>
+<h3>2.1.1 Alur Proses Bisnis </h3>
+<ac:structured-macro ac:name="information"><ac:rich-text-body><p>Menjelaskan alur proses bisnis dalam bentuk diagram dan/atau narasi, termasuk aktor dan fungsi bisnis yang diperlukan.</p></ac:rich-text-body></ac:structured-macro>
+<p>Berdasarkan hasil pembahasan bersama unit kerja terkait, disepakati konsep end-to-end proses Contoh Approval yang mencakup pembentukan data whitelist dan penawaran.</p>
+<p> </p>
+<p>Usulan Konsep UI/UX</p>
+<p>a. Alur proses pengajuan kartu kredit untuk nasabah yang memenuhi kriteria whitelist melalui aplikasi.</p>
+<ac:structured-macro ac:name="drawio"><ac:parameter ac:name="diagramName">Flowchart</ac:parameter><ac:parameter ac:name="width">600</ac:parameter></ac:structured-macro>
+<p>b. Alur proses permintaan E-KYC ulang oleh nasabah.</p>
+<h3>2.1.2 Aktor dan Peran</h3>
+<p>Aktor dan peran dijelaskan di sini dan tidak boleh menjadi requirement apa pun.</p>
+<h3>2.1.3 Fungsi-Fungsi yang Diharapkan</h3>
+<table><tbody><tr><th>Mohon isi Fungsi-Fungsi yang Diharapkan dengan minimum informasi sesuai dengan tabel berikut.</th></tr></tbody></table>
+<ac:structured-macro ac:name="warning"><ac:rich-text-body><p>Petunjuk template yang harus dibuang.</p></ac:rich-text-body></ac:structured-macro>
+<h2>A. Pengembangan Automasi Whitelist</h2>
+<table><tbody>
+<tr><td>No</td><th>Feature</th><th>Acceptance Criteria</th><th>Catatan Tambahan</th></tr>
+<tr><td>1</td><td><p>Screening Awal Whitelist</p><p>As a CDD Group I want melakukan screening whitelist terhadap nasabah.</p></td><td><p>Seluruh data nasabah dilakukan screening awal dengan parameter:</p><ul><li>Usia nasabah</li><li>Rata-rata saldo</li></ul><table><tbody><tr><td>Tabel Bersarang</td><td>Tidak dihitung</td></tr></tbody></table></td><td>Kriteria dinamis.</td></tr>
+<tr><td>2</td><td><p>Credit Scoring</p><p>As a CRM Group I want melakukan credit scoring.</p></td><td>Nasabah yang lolos screening dinilai skornya.</td><td>-</td></tr>
+</tbody></table>
+<h2>Tabel A.9</h2>
+<table><tbody>
+<tr><td>No</td><td>Naming Field LOS</td><td>Keterangan</td></tr>
+<tr><td>1</td><td>FirstName</td><td>Diisi otomatis</td></tr>
+</tbody></table>
+<h2>B. Pengembangan UI/UX Aplikasi</h2>
+<table><tbody>
+<tr><td>No</td><th>Feature</th><th>Acceptance Criteria</th><th>Catatan Tambahan</th></tr>
+<tr><td>1</td><td>Personalized Offering As a Nasabah yang memenuhi kriteria I want melihat penawaran.</td><td>Penawaran hanya tampil untuk CIF eligible. FR-12 berlaku.</td><td>Banner.</td></tr>
+</tbody></table>
+<table><tbody>
+<tr><th>HTTP Status Code</th><th>Response Code</th><th>Response Message</th></tr>
+<tr><td>200</td><td>00</td><td>Success</td></tr>
+</tbody></table>
+<h3>2.1.3.1 Format Report / Dashboard / Monitoring</h3>
+<table><tbody>
+<tr><td>No</td><th>Feature</th><th>Acceptance Criteria</th></tr>
+<tr><td>1</td><td>Format laporan sub bagian tidak dihitung</td><td>Tetap di dalam bagian karena nomor lebih dalam.</td></tr>
+</tbody></table>
+<h3>2.1.4 Laporan yang Diharapkan</h3>
+<table><tbody>
+<tr><td>No</td><th>Feature</th><th>Acceptance Criteria</th></tr>
+<tr><td>1</td><td>Laporan di luar bagian</td><td>Tidak boleh ikut.</td></tr>
+</tbody></table>
+<h2>2.2 Aturan Bisnis</h2>
+<p>Aturan bisnis tidak boleh menjadi requirement dari bagian apa pun yang dicari.</p>
+<h1>3. Kebutuhan Non Fungsional (Non Functional Requirement - NFR)</h1>
+<ul><li>Volume transaksi tidak boleh masuk karena ini non fungsional</li></ul>

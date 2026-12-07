@@ -744,6 +744,10 @@ pub async fn sync_execution_tests_to_db(
     exec_key: String,
 ) -> Result<SyncTcResult, String> {
     let pool = get_pool!(state);
+    // Keep Xray ordering in local DB for evidence imports and monitoring.
+    let _ = sqlx::query("ALTER TABLE test_case ADD COLUMN xray_rank INT NULL")
+        .execute(&pool)
+        .await;
     let config = crate::commands::load_config(state.clone()).await?;
     let jira_service = state.jira_service.lock().await;
     let client = jira_service
@@ -930,6 +934,7 @@ pub async fn sync_execution_tests_to_db(
             Some(k) => k.to_string(),
             None => continue,
         };
+        let xray_rank = t["rank"].as_i64().map(|rank| rank as i32);
 
         let title = summaries.get(&tc_key).cloned();
 
@@ -996,8 +1001,8 @@ pub async fn sync_execution_tests_to_db(
         sqlx::query(
             r#"
             INSERT INTO test_case
-                (tc_key, te_jira_key, title, id_jira_repo, test_run_status, assignee, executed_by, executed_at, last_sync)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())
+                (tc_key, te_jira_key, title, id_jira_repo, test_run_status, assignee, executed_by, executed_at, xray_rank, last_sync)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
             ON DUPLICATE KEY UPDATE
                 title           = COALESCE(VALUES(title), title),
                 id_jira_repo    = COALESCE(VALUES(id_jira_repo), id_jira_repo),
@@ -1005,6 +1010,7 @@ pub async fn sync_execution_tests_to_db(
                 assignee        = COALESCE(VALUES(assignee), assignee),
                 executed_by     = COALESCE(VALUES(executed_by), executed_by),
                 executed_at     = COALESCE(VALUES(executed_at), executed_at),
+                xray_rank       = COALESCE(VALUES(xray_rank), xray_rank),
                 last_sync       = NOW(),
                 is_deleted      = 0,
                 deleted_at      = NULL
@@ -1018,6 +1024,7 @@ pub async fn sync_execution_tests_to_db(
         .bind(assignee.as_deref())
         .bind(executed_by.as_deref())
         .bind(executed_at.as_deref())
+        .bind(xray_rank)
         .execute(&pool)
         .await
         .map_err(|e| format!("Gagal upsert {tc_key}/{exec_key}: {e}"))?;
@@ -1247,6 +1254,7 @@ pub struct MonitoringTestCase {
     pub te_jira_key: String,
     pub title: Option<String>,
     pub test_run_status: Option<String>,
+    pub xray_rank: Option<i32>,
     pub assignee: Option<String>,
     pub executed_by: Option<String>,
     pub executed_at: Option<String>,
@@ -1389,12 +1397,13 @@ pub async fn get_my_test_cases_by_execution(
             te_jira_key,
             title,
             test_run_status,
+            xray_rank,
             assignee,
             executed_by,
             DATE_FORMAT(executed_at, '%Y-%m-%d %H:%i:%s') AS executed_at
         FROM test_case
         WHERE te_jira_key = ? AND (assignee = ? OR assignee = ?)
-        ORDER BY tc_key ASC
+        ORDER BY xray_rank IS NULL, xray_rank ASC, tc_key ASC
         "#,
     )
     .bind(&te_jira_key)
@@ -1420,12 +1429,13 @@ pub async fn get_test_cases_by_te_key(
             te_jira_key,
             title,
             test_run_status,
+            xray_rank,
             assignee,
             executed_by,
             DATE_FORMAT(executed_at, '%Y-%m-%d %H:%i:%s') AS executed_at
         FROM test_case
         WHERE te_jira_key = ?
-        ORDER BY tc_key ASC
+        ORDER BY xray_rank IS NULL, xray_rank ASC, tc_key ASC
         "#,
     )
     .bind(&te_jira_key)

@@ -1,4 +1,4 @@
-﻿import { z } from "zod";
+import { z } from "zod";
 
 export type AuthMode = "bearer" | "basic";
 export type ThemePreference = "light" | "dark" | "system";
@@ -52,6 +52,8 @@ export interface JiraConfig extends AtlassianConnectionConfig {
   readyForQaJql: string;
   bugIssueType: string;
   testCaseIssueType: string;
+  /** Jira project searched for the UQA issue of a project (TMP Test Status Report). */
+  uqaProject: string;
 }
 
 export interface ConfluenceConfig extends AtlassianConnectionConfig {
@@ -81,15 +83,32 @@ export function isModelInstalled(installed: string[], name: string): boolean {
  * Options for a model <select>. The saved value is shown exactly as saved (never rewritten):
  * it replaces the installed entry it matches, or is listed as "(not installed)".
  */
-export function modelChoices(installed: string[], saved: string): { value: string; label: string }[] {
-  const choices = installed.map((m) => ({ value: m, label: m }));
+export function modelChoices(
+  installed: string[],
+  saved: string,
+  embeddingFirst = false,
+): { value: string; label: string }[] {
+  // Order only: embedding-looking names first, nothing is ever hidden.
+  const isEmbed = (n: string) => /embed|bge|e5|minilm|gte/i.test(n);
+  const list = [...installed].sort((a, b) =>
+    embeddingFirst && isEmbed(a) !== isEmbed(b) ? (isEmbed(a) ? -1 : 1) : a.localeCompare(b),
+  );
+  const choices = list.map((m) => ({ value: m, label: m }));
   if (!saved) return choices;
+  // An empty list means the list could not be read, so nothing can be called missing.
+  if (installed.length === 0) return [{ value: saved, label: saved }];
+  installed = list;
   const at = installed.findIndex((m) => sameOllamaModel(m, saved));
   if (at >= 0) {
     choices[at] = { value: saved, label: saved };
     return choices;
   }
   return [{ value: saved, label: `${saved} (not installed)` }, ...choices];
+}
+
+/** Whether `name` should be flagged "(not installed)": only when the list was read and has no match. */
+export function isMissingModel(installed: string[], name: string): boolean {
+  return !!name && installed.length > 0 && !isModelInstalled(installed, name);
 }
 
 export interface OllamaConfig {
@@ -734,7 +753,7 @@ export interface UpdateInfo {
   error?: string;
 }
 
-export interface DesktopApi extends QaWorkflowApi {
+export interface DesktopApi extends QaWorkflowApi, QaCoverageApi {
   bootstrap: () => Promise<AppBootstrap>;
   saveConfig: (config: AppConfig) => Promise<AppConfig>;
   checkForUpdates: () => Promise<UpdateInfo>;
@@ -1456,6 +1475,7 @@ export interface MonitoringTestCase {
   te_jira_key: string;
   title: string | null;
   test_run_status: string | null;
+  xray_rank: number | null;
   assignee: string | null;
   executed_by: string | null;
   executed_at: string | null;
@@ -1478,6 +1498,7 @@ export const jiraConfigSchema = atlassianConnectionConfigSchema.extend({
   readyForQaJql: z.string(),
   bugIssueType: z.string(),
   testCaseIssueType: z.string(),
+  uqaProject: z.string().default("UQA26"),
 });
 
 export const confluenceConfigSchema = atlassianConnectionConfigSchema.extend({
@@ -1556,6 +1577,7 @@ export const defaultConfig: AppConfig = {
     readyForQaJql: "",
     bugIssueType: "Bug",
     testCaseIssueType: "Task",
+    uqaProject: "UQA26",
   },
   confluence: {
     baseUrl: "",
@@ -1689,6 +1711,7 @@ export type QaFieldTarget =
   | { kind: "jiraParam"; ordinal: number; param: string }
   | { kind: "linkHref"; ordinal: number }
   | { kind: "pageLink"; prefix: string; spaceKey: string }
+  | { kind: "anchoredCell"; anchor: string; spaceKey: string; prefix?: string }
   | { kind: "linkText"; ordinal: number };
 
 export interface QaFieldDraft {
@@ -1909,6 +1932,103 @@ export interface QaWfReviewCase {
 export interface QaWfCoverageMatrix {
   links: { requirementId: string; testCaseId: string; source: "Id" | "Similarity"; score: number; status: "Confirmed" | "Suggested" }[];
   gaps: string[];
+}
+
+// ---- Coverage step: SIT scenarios against BRD requirements (Rust `coverage_analysis`) ----
+
+export type QaCovSection = "kebutuhanFungsional" | "alurProsesBisnis" | "fungsiDiharapkan";
+export type QaCovPath = "positive" | "negative" | "edge";
+export type QaCovLevel = "unit" | "api" | "ui";
+export type QaCovDimension = "inputBoundary" | "network" | "security" | "concurrency" | "negativePath";
+
+export interface QaCovRequirement {
+  id: string;
+  title: string;
+  text: string;
+  section: QaCovSection;
+  autoId: boolean;
+  alsoIn: QaCovSection[];
+  narrative: boolean;
+}
+
+export interface QaCovScenario {
+  testCaseNo: string;
+  functionName: string;
+  scenario: string;
+  inputData: string;
+  steps: string;
+  expected: string;
+  jiraKeys: string[];
+  scenarioFromJira: boolean;
+  path: QaCovPath;
+  level: QaCovLevel;
+  pathGuessed: boolean;
+  levelGuessed: boolean;
+  dimensions: QaCovDimension[];
+}
+
+export interface QaCovShare { count: number; pct: number | null }
+
+export interface QaCovSuggestion {
+  key: string;
+  requirementId: string;
+  title: string;
+  path: QaCovPath;
+  level: QaCovLevel;
+  steps: string[];
+  expected: string;
+  status: "draft" | "usulan";
+}
+
+export interface QaCovReport {
+  requirements: QaCovRequirement[];
+  scenarios: QaCovScenario[];
+  links: QaWfCoverageMatrix["links"];
+  gaps: string[];
+  orphanScenarios: string[];
+  summary: {
+    totalRequirements: number;
+    covered: number;
+    coveragePct: number | null;
+    bySection: { section: QaCovSection; total: number; covered: number }[];
+    totalScenarios: number;
+    positive: QaCovShare;
+    negative: QaCovShare;
+    edge: QaCovShare;
+    unit: QaCovShare;
+    api: QaCovShare;
+    ui: QaCovShare;
+    guessedPath: number;
+    guessedLevel: number;
+    withSuggestions: number;
+    withSuggestionsPct: number | null;
+  };
+  gapReport: {
+    uncovered: QaCovRequirement[];
+    dimensions: { dimension: QaCovDimension; label: string; scenarioCount: number; warning: string | null }[];
+    positiveHeavyPct: number | null;
+    positiveOnlyRequirements: string[];
+  };
+  suggestions: QaCovSuggestion[];
+  savedSuggestions: QaCovSuggestion[];
+  notices: string[];
+  pages: { role: "brd" | "sit" | "pengembang"; pageId: string; title: string }[];
+  sitPageId: string;
+}
+
+export interface QaCovInput { project: string; runId: string; brdPage: string; sitPage: string; pengembangPage?: string }
+export interface QaCovCandidate { pageId: string; title: string }
+export interface QaCovDiscover { brd: QaCovCandidate | null; pengembang: QaCovCandidate | null; sit: QaCovCandidate | null; notes: string[] }
+export interface QaCovState { overrides: Record<string, [QaCovPath, QaCovLevel]>; suggestions: QaCovSuggestion[] }
+
+export interface QaCoverageApi {
+  qaCovAnalyze: (input: QaCovInput) => Promise<QaCovReport>;
+  qaCovCancel: (runId: string) => Promise<void>;
+  qaCovDiscover: (anchorPage: string) => Promise<QaCovDiscover>;
+  qaCovLoadState: (project: string, sitPageId: string) => Promise<QaCovState>;
+  qaCovSaveOverride: (project: string, sitPageId: string, testCaseNo: string, path: QaCovPath, level: QaCovLevel) => Promise<void>;
+  qaCovAddSuggestion: (project: string, sitPageId: string, suggestion: QaCovSuggestion) => Promise<QaCovState>;
+  qaCovRemoveSuggestion: (project: string, sitPageId: string, key: string) => Promise<QaCovState>;
 }
 
 export interface QaWfRegisterRequest {

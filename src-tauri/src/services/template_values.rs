@@ -26,6 +26,18 @@ pub enum FieldTarget {
         #[serde(rename = "spaceKey")]
         space_key: String,
     },
+    /// The first `<td>` after the one cell (td or th) whose whole text is `anchor` (the row name
+    /// "Perencanaan", or the header "Test Status & Progress"). Its content is replaced by one link:
+    /// a Confluence page link (value = page title) or an http(s) URL (value = URL; a `/browse/KEY`
+    /// URL shows KEY). Needed where the cell holds a placeholder, so no fixed text can be found.
+    AnchoredCell {
+        anchor: String,
+        #[serde(rename = "spaceKey")]
+        space_key: String,
+        /// Fixed text kept before the link (the template's "Bagian :").
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        prefix: String,
+    },
 }
 
 fn is_url(v: &str) -> bool {
@@ -38,13 +50,67 @@ fn is_url(v: &str) -> bool {
 
 /// The markup written for a `PageLink` value. Every part is escaped.
 pub fn page_link_xml(prefix: &str, space_key: &str, value: &str) -> String {
+    format!("{} {}", escape_text(prefix.trim()), link_xml(space_key, value))
+}
+
+fn link_xml(space_key: &str, value: &str) -> String {
     let v = value.trim();
-    let link = if is_url(v) {
-        format!("<a href=\"{}\">{}</a>", escape_attr(v), escape_text(v))
+    if is_url(v) {
+        // a Jira issue URL shows its key
+        let text = v.split_once("/browse/").map(|(_, k)| k).filter(|k| is_issue_key(k)).unwrap_or(v);
+        format!("<a href=\"{}\">{}</a>", escape_attr(v), escape_text(text))
     } else {
         format!("<ac:link><ri:page ri:space-key=\"{}\" ri:content-title=\"{}\" /></ac:link>", escape_attr(space_key.trim()), escape_attr(v))
-    };
-    format!("{} {link}", escape_text(prefix.trim()))
+    }
+}
+
+/// `(whole cell, inner content)` ranges of every td/th of `s` (a cell holding a table is skipped).
+fn cells(s: &str) -> Vec<(Range<usize>, Range<usize>, bool)> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(p) = s[from..].find('<') {
+        let start = from + p;
+        from = start + 1;
+        let is_td = s[start..].starts_with("<td");
+        if !(is_td || s[start..].starts_with("<th")) || !s[start + 3..].starts_with([' ', '>']) {
+            continue;
+        }
+        let Some(open_end) = s[start..].find('>').map(|i| start + i + 1) else { break };
+        let close = if is_td { "</td>" } else { "</th>" };
+        let Some(inner_end) = s[open_end..].find(close).map(|i| open_end + i) else { break };
+        from = inner_end + close.len();
+        if !s[open_end..inner_end].contains("<table") {
+            out.push((start..from, open_end..inner_end, is_td));
+        }
+    }
+    out
+}
+
+fn plain_norm(s: &str) -> String {
+    let mut t = String::new();
+    let mut in_tag = false;
+    for c in s.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => t.push(c),
+            _ => {}
+        }
+    }
+    unescape(&t).replace('\u{a0}', " ").replace('*', "").split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+/// The value cell of an `AnchoredCell`: its inner range, whole range. `None` unless the anchor
+/// cell occurs exactly once.
+fn anchored(s: &str, anchor: &str) -> Option<(Range<usize>, Range<usize>)> {
+    let want = plain_norm(anchor);
+    let all = cells(s);
+    let mut hits = all.iter().filter(|(_, inner, _)| plain_norm(&s[inner.clone()]) == want && !want.is_empty());
+    let (anchor_cell, _, _) = hits.next()?;
+    if hits.next().is_some() {
+        return None;
+    }
+    all.iter().find(|(whole, _, is_td)| *is_td && whole.start >= anchor_cell.end).map(|(whole, inner, _)| (inner.clone(), whole.clone()))
 }
 
 /// Jira project key, e.g. `OPCERMSMC`.
@@ -97,9 +163,9 @@ pub fn validate(t: &FieldTarget, v: &str) -> Result<(), String> {
         }
         FieldTarget::LinkText { .. } if v.chars().count() > 300 => Err("teks link terlalu panjang (maks 300 karakter)".into()),
         FieldTarget::LinkText { .. } => Ok(()),
-        FieldTarget::PageLink { .. } if v.chars().count() > 255 => Err("judul page terlalu panjang (maks 255 karakter)".into()),
-        FieldTarget::PageLink { .. } if v.to_ascii_lowercase().starts_with("http") && !is_url(v) => Err("URL harus http atau https tanpa spasi atau tanda kutip".into()),
-        FieldTarget::PageLink { .. } => Ok(()),
+        FieldTarget::PageLink { .. } | FieldTarget::AnchoredCell { .. } if v.chars().count() > 255 => Err("judul page terlalu panjang (maks 255 karakter)".into()),
+        FieldTarget::PageLink { .. } | FieldTarget::AnchoredCell { .. } if v.to_ascii_lowercase().starts_with("http") && !is_url(v) => Err("URL harus http atau https tanpa spasi atau tanda kutip".into()),
+        FieldTarget::PageLink { .. } | FieldTarget::AnchoredCell { .. } => Ok(()),
     }
 }
 
@@ -118,7 +184,7 @@ fn escape_attr(s: &str) -> String {
 /// Range of the raw value for `t` inside `s`, and whether it sits in an attribute.
 fn locate(s: &str, t: &FieldTarget) -> Option<(Range<usize>, bool)> {
     match t {
-        FieldTarget::PageLink { .. } => None,
+        FieldTarget::PageLink { .. } | FieldTarget::AnchoredCell { .. } => None,
         FieldTarget::JiraParam { ordinal, param } => {
             let mut from = 0;
             let mut n = 0;
@@ -169,6 +235,12 @@ fn locate(s: &str, t: &FieldTarget) -> Option<(Range<usize>, bool)> {
 }
 
 pub fn read(storage: &str, t: &FieldTarget) -> Option<String> {
+    if let FieldTarget::AnchoredCell { anchor, .. } = t {
+        // The cell text as the parser reads it, so it can be compared with the field's current value.
+        let (_, whole) = anchored(storage, anchor)?;
+        let els = crate::services::template_parser::parse_storage(&format!("<table><tbody><tr><th>h</th></tr><tr>{}</tr></tbody></table>", &storage[whole]));
+        return Some(els.iter().find(|e| e.kind == crate::models::template::ElementKind::TableCell).map(|e| e.text.clone()).unwrap_or_default());
+    }
     if let FieldTarget::PageLink { prefix, .. } = t {
         // Addressable while the fixed text occurs exactly once (the template cell, not yet linked).
         return (storage.matches(&escape_text(prefix.trim())).count() == 1).then(|| prefix.trim().to_string());
@@ -178,6 +250,11 @@ pub fn read(storage: &str, t: &FieldTarget) -> Option<String> {
 
 /// Replace the value; everything else stays byte for byte. The caller validates first.
 pub fn write(storage: &str, t: &FieldTarget, value: &str) -> Option<String> {
+    if let FieldTarget::AnchoredCell { anchor, space_key, prefix } = t {
+        let (inner, _) = anchored(storage, anchor)?;
+        let lead = if prefix.trim().is_empty() { String::new() } else { format!("{} ", escape_text(prefix.trim())) };
+        return Some(format!("{}<p>{lead}{}</p>{}", &storage[..inner.start], link_xml(space_key, value), &storage[inner.end..]));
+    }
     if let FieldTarget::PageLink { prefix, space_key } = t {
         let from = escape_text(prefix.trim());
         if storage.matches(&from).count() != 1 {
@@ -251,5 +328,34 @@ mod tests {
         assert_eq!(write("<p>BRD :</p><p>BRD :</p>", &t, "T"), None);
         let json = serde_json::to_string(&t).unwrap();
         assert_eq!(json, r#"{"kind":"pageLink","prefix":"BRD :","spaceKey":"BRD2022"}"#);
+    }
+
+    #[test]
+    fn anchored_cell_replaces_the_placeholder_of_one_row_only() {
+        let s = "<table><tbody><tr><th><p>Checklist</p></th><th><p>Link</p></th></tr>\
+            <tr><td><p>Jira</p></td><td><p><ac:placeholder>&lt;Link&gt;</ac:placeholder></p></td></tr>\
+            <tr><td><p>Perencanaan</p></td><td><p><ac:placeholder>&lt;Link&gt;</ac:placeholder></p></td></tr>\
+            <tr><td><p>Pengembangan</p></td><td><p><ac:placeholder>Bagian : &lt;Link&gt;</ac:placeholder></p></td></tr></tbody></table>\
+            <table><tbody><tr><th><p><strong>Test Status &amp; Progress *</strong></p></th></tr><tr><td><p>UQA24-2603 - Getting issue details...</p></td></tr></tbody></table>";
+        let row = |a: &str| FieldTarget::AnchoredCell { anchor: a.into(), space_key: "BRD2022".into(), prefix: String::new() };
+        assert_eq!(read(s, &row("Perencanaan")).as_deref(), Some("<Link>"));
+        assert_eq!(read(s, &row("Pengembangan")).as_deref(), Some("Bagian : <Link>"));
+        let w = write(s, &row("Perencanaan"), "BRD 2026 & <x>").unwrap();
+        assert!(w.contains(r#"<td><p>Perencanaan</p></td><td><p><ac:link><ri:page ri:space-key="BRD2022" ri:content-title="BRD 2026 &amp; &lt;x&gt;" /></ac:link></p></td>"#), "{w}");
+        assert!(w.contains("<td><p>Jira</p></td><td><p><ac:placeholder>&lt;Link&gt;</ac:placeholder></p></td>"), "other rows stay");
+        // the row name is still unique after the link was written, so the next field finds its cell
+        assert_eq!(read(&w, &row("Pengembangan")).as_deref(), Some("Bagian : <Link>"));
+        // a fixed prefix of the template cell is kept before the link
+        let with = FieldTarget::AnchoredCell { anchor: "Pengembangan".into(), space_key: "SKU".into(), prefix: "Bagian :".into() };
+        let w = write(s, &with, "CR1_Pengembangan X").unwrap();
+        assert!(w.contains(r#"<td><p>Pengembangan</p></td><td><p>Bagian : <ac:link><ri:page ri:space-key="SKU" ri:content-title="CR1_Pengembangan X" /></ac:link></p></td>"#), "{w}");
+        // a header anchors the cell of the next row; a Jira issue URL shows its key
+        let w = write(s, &row("Test Status & Progress"), "https://jira.example/browse/UQA26-12").unwrap();
+        assert!(w.contains(r#"<td><p><a href="https://jira.example/browse/UQA26-12">UQA26-12</a></p></td>"#), "{w}");
+        assert_eq!(read(s, &row("Test Status & Progress")).as_deref(), Some("UQA24-2603 - Getting issue details..."));
+        // no anchor, or an anchor that is not unique: not addressable
+        assert_eq!(read(s, &row("Pentest")), None);
+        assert_eq!(write("<table><tr><td>A</td><td>1</td></tr><tr><td>A</td><td>2</td></tr></table>", &row("A"), "T"), None);
+        assert_eq!(serde_json::to_string(&row("A")).unwrap(), r#"{"kind":"anchoredCell","anchor":"A","spaceKey":"BRD2022"}"#);
     }
 }

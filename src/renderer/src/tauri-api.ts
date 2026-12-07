@@ -63,6 +63,7 @@ import type {
   RagStats,
   QaClassifiedElement,
   QaWorkflowApi,
+  QaCoverageApi,
   QaContextPreview,
   QaSourceSelection,
   QaSourcesReport,
@@ -153,10 +154,21 @@ const qaWorkflowApi: QaWorkflowApi = {
   qaWfDemoStart: (user) => cmd("qa_wf_demo_start", { user }),
 };
 
+const qaCoverageApi: QaCoverageApi = {
+  qaCovAnalyze: (input) => cmd("qa_cov_analyze", { input }),
+  qaCovCancel: (runId) => cmd("qa_cov_cancel", { runId }),
+  qaCovDiscover: (anchorPage) => cmd("qa_cov_discover", { anchorPage }),
+  qaCovLoadState: (project, sitPageId) => cmd("qa_cov_load_state", { project, sitPageId }),
+  qaCovSaveOverride: (project, sitPageId, testCaseNo, path, level) => cmd("qa_cov_save_override", { project, sitPageId, testCaseNo, path, level }),
+  qaCovAddSuggestion: (project, sitPageId, suggestion) => cmd("qa_cov_add_suggestion", { project, sitPageId, suggestion }),
+  qaCovRemoveSuggestion: (project, sitPageId, key) => cmd("qa_cov_remove_suggestion", { project, sitPageId, key }),
+};
+
 // ── The DesktopApi implementation ───────────────────────────────────────
 
 const api = {
   ...qaWorkflowApi,
+  ...qaCoverageApi,
   // Bootstrap / config
   bootstrap: () => cmd<AppBootstrap>("bootstrap"),
   saveConfig: (config: AppConfig) => cmd<AppConfig>("save_config", { config }),
@@ -253,6 +265,7 @@ const api = {
   qaListProjects: () => cmd<string[]>("qa_list_projects"),
   qaSelectProject: (projectId: string) => cmd<string>("qa_select_project", { projectId }),
   qaGetProject: () => cmd<string | null>("qa_get_project"),
+  qaSuggestDocumentId: (projectId: string, documentType: string) => cmd<string>("qa_suggest_document_id", { projectId, documentType }),
   qaListDocuments: () => cmd<QaProjectDocument[]>("qa_list_documents"),
   qaListDocumentTypes: () => cmd<QaDocumentTypeOption[]>("qa_list_document_types"),
   qaListTemplates: () => cmd<QaTemplateOption[]>("qa_list_templates"),

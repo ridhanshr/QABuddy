@@ -1265,7 +1265,10 @@ impl JiraService {
         let to_copy: Vec<_> = source_runs.iter().filter(|run| !target_keys.contains(&run.key.to_uppercase())).collect();
         if to_copy.is_empty() { return Ok((0, source_runs.len(), Vec::new())); }
         let keys: Vec<String> = to_copy.iter().map(|run| run.key.clone()).collect();
-        client.add_tests_to_execution(target_key, &keys).await?;
+        // Attach in batches so large executions don't trip Xray's per-request cap.
+        for chunk in keys.chunks(100) {
+            client.add_tests_to_execution(target_key, chunk).await?;
+        }
         let target_runs = client.get_xray_test_execution_tests(target_key).await?;
         let target_by_key: std::collections::HashMap<String, u32> = target_runs.iter().map(|run| (run.key.to_uppercase(), run.id)).collect();
         let mut errors = Vec::new();
@@ -1291,7 +1294,10 @@ impl JiraService {
     ) -> Result<()> {
         self.assert_configured(config)?;
         let client = self.client(config)?;
-        client.add_tests_to_execution(exec_key, test_keys).await
+        for chunk in test_keys.chunks(100) {
+            client.add_tests_to_execution(exec_key, chunk).await?;
+        }
+        Ok(())
     }
 
     pub async fn organize_tests_into_xray(

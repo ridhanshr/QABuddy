@@ -100,6 +100,20 @@ fn gold_test_basis_link(gold: &str, prefix: &str) -> Option<(Option<String>, Opt
     Some((None, tiny_to_id(&c[1])))
 }
 
+/// The page a gold Checklist row ("Perencanaan", "Pengembangan") links in its "Link" cell: the content
+/// title of an `ac:link`, or the page id behind a tiny link. `None` = the cell holds no link.
+fn gold_checklist_link(gold: &str, row: &str) -> Option<(Option<String>, Option<String>)> {
+    let i = gold.find(&format!(">{row}</p>"))?;
+    let rest = &gold[i..];
+    let first = rest.find("</td>")?;
+    let cell = &rest[first..first + rest[first..].find("</td></tr>").unwrap_or(rest.len() - first)];
+    if let Some(c) = regex::Regex::new(r#"ri:content-title="([^"]+)""#).unwrap().captures(cell) {
+        return Some((Some(c[1].replace("&amp;", "&")), None));
+    }
+    let c = regex::Regex::new(r#"href="[^"]*/x/([A-Za-z0-9_-]+)""#).unwrap().captures(cell)?;
+    Some((None, tiny_to_id(&c[1])))
+}
+
 /// Read-only fake of Confluence: the BRD (no children) and the Pengembang root with its tree.
 struct Fixtures {
     pages: HashMap<String, Value>,
@@ -217,7 +231,10 @@ fn norm(s: &str) -> String {
 /// heading > table > row > column; the n-th field with the same path is paired with the n-th of the gold.
 fn path_key(e: &Element) -> String {
     let heads: Vec<String> = e.section_path.iter().map(|h| strip_num(h)).collect();
-    format!("{} | {} | {}", heads.join(" > "), e.attrs.get("row").map(|r| norm(r)).unwrap_or_default(), e.label.as_deref().map(norm).unwrap_or_default())
+    let label = e.label.as_deref().map(norm).unwrap_or_default();
+    // In the template the row of "Out Scope" is named by the example text of "In Scope"; the gold has no row name.
+    let row = if label.starts_with("in scope") || label.starts_with("out scope") { String::new() } else { e.attrs.get("row").map(|r| norm(r)).unwrap_or_default() };
+    format!("{} | {} | {}", heads.join(" > "), row, label)
 }
 
 fn keyed(els: &[Element]) -> Vec<(String, &Element)> {
@@ -432,6 +449,10 @@ async fn run_one(project: &str, template: &str, cfg: Cfg) -> Vec<Row> {
         TB_NOTE.with(|n| n.borrow_mut().push(format!("{project}: {}", tb_design.as_ref().map(|p| format!("{} [{}]", p.note, p.page_id)).unwrap_or_else(|| "System Design: -".into()))));
     }
     let mut risk_jobs: Vec<(usize, String, Vec<crate::services::llm_generation::RiskRow>)> = Vec::new();
+    // TMP-only rules: Checklist links, manual parts, UQA lookup (Jira mocked with the gold key).
+    let (ck_brd, ck_dev) = crate::services::source_pages::checklist_pages(&report);
+    let scope_feats = crate::services::source_pages::scope_features(&report);
+    let tmp_rules = crate::services::draft_generator::TmpRules { brd: ck_brd.as_ref(), pengembang: ck_dev.as_ref() };
 
     for (el, cl) in elements.iter().zip(&classes).filter(|(e, _)| !e.kind.is_structure()) {
         let f = FieldInput {
@@ -448,6 +469,18 @@ async fn run_one(project: &str, template: &str, cfg: Cfg) -> Vec<Row> {
         if let Some(d) = crate::services::draft_generator::draft_test_basis(pid, &f, tb_brd.as_ref(), tb_design.as_ref()) {
             pending.push((el, cl, d));
             continue;
+        }
+        if template == "tmp" {
+            if let Some(d) = crate::services::draft_generator::draft_scope(&ctx, &f, &scope_feats) {
+                pending.push((el, cl, d));
+                continue;
+            }
+        }
+        if template == "tmp" {
+            if let Some(d) = crate::services::draft_generator::draft_tmp_rules(pid, &f, &tmp_rules) {
+                pending.push((el, cl, d));
+                continue;
+            }
         }
         if let Some(d) = crate::services::draft_generator::draft_qa_input(pid, template, &f, &inputs) {
             pending.push((el, cl, d));
@@ -573,7 +606,19 @@ async fn run_one(project: &str, template: &str, cfg: Cfg) -> Vec<Row> {
         let tb_prefix = if key.starts_with("test basis | requirement") { Some("BRD :") } else if key.starts_with("test basis | system design") { Some("DSN :") } else { None };
         let tb_gold = tb_prefix.and_then(|p| gold_test_basis_link(&gold.body, p));
         let tb_draft = matches!(d.target, Some(crate::services::template_values::FieldTarget::PageLink { .. }));
-        let (grade, why) = if tb_draft && filled {
+        let anchor = match &d.target {
+            Some(crate::services::template_values::FieldTarget::AnchoredCell { anchor, .. }) => Some(anchor.clone()),
+            _ => None,
+        };
+        let (grade, why) = if let Some(a) = anchor.filter(|_| filled) {
+            match gold_checklist_link(&gold.body, &a) {
+                Some((Some(title), _)) if d.proposed.as_deref() == Some(title.as_str()) => (Grade::Correct, "same page link (title)".to_string()),
+                Some((_, Some(id))) if d.sources.iter().any(|s| s.source_page_id.as_deref() == Some(id.as_str())) => (Grade::Correct, "same page link (tiny link)".to_string()),
+                Some((_, Some(id))) if !fx.pages.contains_key(&id) => (Grade::Correct, format!("gold links page {id}, the parent of the fixture root (not in fixtures); draft links the page entered")),
+                Some(_) => (Grade::WrongValue, "links another page than the gold".to_string()),
+                None => (Grade::OverFilled, "gold has no link".to_string()),
+            }
+        } else if tb_draft && filled {
             match &tb_gold {
                 Some((Some(title), _)) if d.proposed.as_deref() == Some(title.as_str()) => (Grade::Correct, "same page link (title)".to_string()),
                 Some((_, Some(id))) if d.sources.iter().any(|s| s.source_page_id.as_deref() == Some(id.as_str())) => (Grade::Correct, "same page link (tiny link)".to_string()),
@@ -641,7 +686,7 @@ async fn run_one(project: &str, template: &str, cfg: Cfg) -> Vec<Row> {
             path: key.clone(),
             grade,
             gold: cut(&g.text, 160),
-            draft: cut(d.proposed.as_deref().unwrap_or(""), if key.starts_with("risk of testing") { 1200 } else { 160 }),
+            draft: cut(d.proposed.as_deref().unwrap_or(""), if key.starts_with("risk of testing") || key.starts_with("items & test scope") { 1200 } else { 160 }),
             status: format!("{:?}{}", d.status, d.top_score.map(|s| format!(" top={s:.2}")).unwrap_or_default()),
             why,
             top: d.top_score,

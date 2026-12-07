@@ -320,6 +320,11 @@ impl RagService {
             .collect()
     }
 
+    /// Distinct project ids that have stored chunks.
+    pub fn project_ids(&self) -> Vec<String> {
+        self.all_chunks().into_iter().filter_map(|c| c.project_id).collect()
+    }
+
     /// Return chunks for a specific source type and source id.
     pub fn chunks_by_source_id(&self, source: &str, source_id: &str) -> Vec<VectorChunk> {
         self.all_chunks()

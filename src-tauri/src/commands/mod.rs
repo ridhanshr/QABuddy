@@ -12,6 +12,7 @@ pub mod files;
 pub mod jira;
 pub mod logs;
 pub mod ocr;
+pub mod qa_coverage;
 pub mod qa_workflow;
 pub mod rag;
 pub mod updates;

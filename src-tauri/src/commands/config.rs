@@ -13,12 +13,9 @@ pub async fn save_config(
 }
 
 #[tauri::command]
-pub async fn get_ollama_models(
-    state: State<'_, AppState>,
-    endpoint: String,
-) -> Result<Vec<String>, String> {
-    let ollama_service = state.ollama_service.lock().await;
-    Ok(ollama_service.get_models(&endpoint).await)
+pub async fn get_ollama_models(endpoint: String) -> Result<Vec<String>, String> {
+    // No service lock: a long review holds it, and listing models needs no shared state.
+    crate::services::ollama::OllamaClient::new(&endpoint, "").list_models().await
 }
 
 #[tauri::command]

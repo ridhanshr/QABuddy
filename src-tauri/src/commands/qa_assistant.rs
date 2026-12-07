@@ -8,6 +8,8 @@ use crate::models::app_config::AppConfig;
 use crate::models::template::{Classification, Element, TemplateBaseline, TemplateKey, Thresholds};
 use crate::models::app_config::ConfluenceConfig;
 use crate::services::confluence::ConfluenceService;
+use crate::services::jira::client::JiraClient;
+use crate::services::uqa_lookup::{self, IssueSearch, Lookup};
 use crate::services::context_retrieval::{norm_text, restrict_to_pages, PrecomputedSimilarity, RagProjectReference};
 use crate::services::source_pages::{prepare_sources, IndexTarget, PageSource, SourceSelection, SourcesReport};
 use crate::services::draft_generator::{
@@ -57,35 +59,52 @@ async fn session_project(state: &State<'_, AppState>) -> Result<String, String> 
 
 // ---------- FR-001 ----------
 
-/// Projects the user can pick: configured Jira / Confluence / dashboard project keys.
-/// shortcut: until QA projects exist the Confluence space key or Jira project key is the id.
-#[tauri::command]
-pub async fn qa_list_projects(state: State<'_, AppState>) -> Result<Vec<String>, String> {
-    let c = load_config(state).await?;
-    let mut set: Vec<String> = vec![c.confluence.space_key.clone(), c.jira.project_key.clone()];
-    set.extend(c.uqa.project_keys.iter().cloned());
-    set.extend(c.dashboard.projects.iter().map(|p| p.project_key.clone()));
-    let mut seen = HashSet::new();
-    set.retain(|p| !p.trim().is_empty() && seen.insert(p.clone()));
-    Ok(set)
+fn recent_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("qa-workflow").join("qa_recent.json"))
 }
 
-/// Keep `project_id` in the process session. Every later retrieval uses it.
+/// Projects that have stored data (drafts, Isian QA, RAG chunks by project_id) plus recent ones, sorted.
+/// Settings keys are not used.
 #[tauri::command]
-pub async fn qa_select_project(state: State<'_, AppState>, project_id: String) -> Result<String, String> {
-    let id = project_id.trim().to_string();
-    if id.is_empty() {
-        return Err("project_id wajib diisi.".into());
-    }
+pub async fn qa_list_projects(state: State<'_, AppState>, app: AppHandle) -> Result<Vec<String>, String> {
+    let data = crate::commands::qa_workflow::load_data(&crate::commands::qa_workflow::paths(&app)?.store).unwrap_or_default();
+    let inputs = crate::services::qa_inputs::load_all(&inputs_path(&app)?);
+    let rag_ids = state.rag_service.lock().await.project_ids();
+    let recent = crate::services::qa_projects::Recent::load(&recent_path(&app)?);
+    Ok(crate::services::qa_projects::stored_projects(&data.documents, &inputs, rag_ids, &recent))
+}
+
+/// Normalize and keep `project_id` in the process session; remember it for the next start.
+#[tauri::command]
+pub async fn qa_select_project(state: State<'_, AppState>, app: AppHandle, project_id: String) -> Result<String, String> {
+    let id = crate::services::qa_projects::normalize_project(&project_id)?;
     *state.qa_session.lock().await = Some(id.clone());
+    let path = recent_path(&app)?;
+    let mut r = crate::services::qa_projects::Recent::load(&path);
+    r.push(&id);
+    r.save(&path)?;
     Ok(id)
 }
 
+/// The session project; after a restart the last remembered project is restored into the session.
 #[tauri::command]
-pub async fn qa_get_project(state: State<'_, AppState>) -> Result<Option<String>, String> {
-    Ok(state.qa_session.lock().await.clone())
+pub async fn qa_get_project(state: State<'_, AppState>, app: AppHandle) -> Result<Option<String>, String> {
+    let mut s = state.qa_session.lock().await;
+    if s.is_none() {
+        *s = crate::services::qa_projects::Recent::load(&recent_path(&app)?)
+            .last
+            .and_then(|p| crate::services::qa_projects::normalize_project(&p).ok());
+    }
+    Ok(s.clone())
 }
 
+/// Next free `<PROJECT>-<TYPE>-NN` document id, unique across all projects.
+#[tauri::command]
+pub async fn qa_suggest_document_id(app: AppHandle, project_id: String, document_type: String) -> Result<String, String> {
+    let project = crate::services::qa_projects::normalize_project(&project_id)?;
+    let data = crate::commands::qa_workflow::load_data(&crate::commands::qa_workflow::paths(&app)?.store)?;
+    Ok(crate::services::qa_projects::next_document_id(&project, &document_type, data.documents.iter().map(|d| d.document_id.as_str())))
+}
 // ---------- FR-002 / FR-003 ----------
 
 #[tauri::command]
@@ -335,6 +354,26 @@ impl PageSource for LivePages<'_> {
     }
 }
 
+/// Read-only Jira search for the UQA lookup: one `search` call, nothing is created or edited.
+struct LiveJira<'a>(&'a crate::models::app_config::JiraConfig);
+
+impl IssueSearch for LiveJira<'_> {
+    async fn search(&self, jql: &str) -> Result<Vec<(String, String)>, String> {
+        let client = JiraClient::new(self.0).map_err(|e| e.to_string())?;
+        let issues = client.search_issues(jql, uqa_lookup::FETCH, "summary").await.map_err(|e| e.to_string())?;
+        Ok(issues.iter().filter_map(|i| Some((i["key"].as_str()?.to_string(), i["fields"]["summary"].as_str().unwrap_or("").to_string()))).collect())
+    }
+}
+
+/// TMP only: the UQA issue of the project by its title (the QA page title, else the BRD page title).
+async fn uqa_for(config: &AppConfig, project: &str, qa_title: &str, report: &SourcesReport) -> Lookup {
+    if config.jira.base_url.trim().is_empty() || config.jira.token.trim().is_empty() {
+        return Lookup::Unavailable("Jira belum dikonfigurasi di Settings".into());
+    }
+    let brd_title = report.pages.iter().find(|p| p.role == crate::services::source_pages::Role::Brd && p.is_root).map(|p| p.title.as_str()).unwrap_or("");
+    uqa_lookup::lookup(&LiveJira(&config.jira), &config.jira.uqa_project, &[qa_title, brd_title], project).await
+}
+
 /// Read and index the two pages. Refuses when neither can be read.
 async fn prepare(config: &AppConfig, project: &str, client: &OllamaClient, model: &str, rag: &RagService, sel: &SourceSelection) -> Result<SourcesReport, String> {
     if config.confluence.base_url.is_empty() || config.confluence.token.is_empty() {
@@ -409,6 +448,12 @@ async fn run_draft(state: &State<'_, AppState>, app: &AppHandle, req: &DraftRequ
     let inputs = crate::services::qa_inputs::load(&inputs_path(app)?, &project);
     // TMP Test Basis: BRD page and Pengembang "System Design" page, by the user rule.
     let (tb_brd, tb_design) = crate::services::source_pages::test_basis_pages(&report);
+    // TMP only: Checklist links, manual parts and the UQA lookup (Jira, read only).
+    let is_tmp = req.template.template_id.eq_ignore_ascii_case("tmp");
+    let (ck_brd, ck_dev) = crate::services::source_pages::checklist_pages(&report);
+    let uqa = if is_tmp { uqa_for(&config, &project, &title, &report).await } else { Lookup::Unavailable(String::new()) };
+    let scope_feats = crate::services::source_pages::scope_features(&report);
+    let tmp_rules = crate::services::draft_generator::TmpRules { brd: ck_brd.as_ref(), pengembang: ck_dev.as_ref() };
     let mut risk_jobs: Vec<(usize, String, Vec<crate::services::llm_generation::RiskRow>)> = Vec::new();
     for (el, cl) in c.elements.iter().zip(&c.classes).filter(|(e, _)| !e.kind.is_structure()) {
         let f = FieldInput {
@@ -426,6 +471,18 @@ async fn run_draft(state: &State<'_, AppState>, app: &AppHandle, req: &DraftRequ
         if let Some(d) = crate::services::draft_generator::draft_test_basis(&project, &f, tb_brd.as_ref(), tb_design.as_ref()) {
             drafts.push(d);
             continue;
+        }
+        if is_tmp {
+            if let Some(d) = crate::services::draft_generator::draft_scope(&ctx, &f, &scope_feats) {
+                drafts.push(d);
+                continue;
+            }
+        }
+        if is_tmp {
+            if let Some(d) = crate::services::draft_generator::draft_tmp_rules(&project, &f, &tmp_rules) {
+                drafts.push(d);
+                continue;
+            }
         }
         // Isian QA fields are Composed from the form, never retrieved.
         if let Some(d) = draft_qa_input(&project, &req.template.template_id, &f, &inputs) {
@@ -535,8 +592,10 @@ async fn run_draft(state: &State<'_, AppState>, app: &AppHandle, req: &DraftRequ
         req.use_llm.then_some(config.ollama.model.as_str()),
     );
     let mut report = report;
-    if req.template.template_id.eq_ignore_ascii_case("tmp") {
+    if is_tmp {
         report.notes.extend(tb_design.iter().chain(tb_brd.iter()).map(|p| p.note.clone()));
+        // hint only: shown next to the manual UQA cells, never a draft value
+        report.notes.extend(uqa_lookup::hints(&uqa));
     }
     preview.source_pages = Some(report);
     Ok(DraftResult { preview, report: finish(&project, drafts) })

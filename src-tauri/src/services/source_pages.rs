@@ -154,6 +154,38 @@ pub struct SourcePage {
     pub index_status: IndexStatus,
     /// Why indexing did not happen or failed.
     pub index_note: Option<String>,
+    /// What the page body holds (read from its storage text, not from its title).
+    #[serde(skip)]
+    pub body: BodyInfo,
+}
+
+/// Facts read from a page body, used to tell a page with real design content from an empty page or a
+/// page that only lists its children.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BodyInfo {
+    /// Headings other than the template's own (contents, revision history, sequence diagram, front end).
+    pub headings: Vec<String>,
+    /// Characters of visible text outside headings, tables of contents and macro parameters.
+    pub text_chars: usize,
+    pub images: usize,
+}
+
+const BOILERPLATE_HEADINGS: [&str; 6] = ["daftar isi", "revision history", "sequence diagram", "sequence flow", "desain front end", "table of contents"];
+
+/// Read the body facts of a storage page. shortcut: regex scanning, not a XML parser.
+pub fn analyze_body(storage: &str) -> BodyInfo {
+    let re = |p: &str| regex::Regex::new(p).unwrap();
+    let clean = |s: &str| re(r"<[^>]*>").replace_all(s, " ").replace("&nbsp;", " ").replace("&amp;", "&").split_whitespace().collect::<Vec<_>>().join(" ");
+    let headings: Vec<String> = re(r"(?s)<h[1-6][^>]*>(.*?)</h[1-6]>").captures_iter(storage).map(|c| clean(&c[1])).filter(|h| !h.is_empty()).collect();
+    // text outside headings, macro parameters and the macros that only list (contents, children)
+    let body = re(r"(?s)<h[1-6][^>]*>.*?</h[1-6]>").replace_all(storage, " ");
+    let body = re(r"(?s)<ac:parameter[^>]*>.*?</ac:parameter>").replace_all(&body, " ");
+    let text_chars = clean(&body).chars().count();
+    BodyInfo {
+        headings: headings.into_iter().filter(|h| { let l = h.to_lowercase(); let l = l.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ' '); !BOILERPLATE_HEADINGS.contains(&l) }).collect(),
+        text_chars,
+        images: storage.matches("<ac:image").count(),
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -242,7 +274,7 @@ async fn index_one(t: &IndexTarget<'_>, role: Role, page: &Value, is_root: bool)
             Err(e) => (IndexStatus::Failed, Some(e.to_string())),
         }
     };
-    SourcePage { role, page_id, title, version, url, is_root, space_key: space.to_string(), depth: 0, position: 0, index_status, index_note }
+    SourcePage { role, page_id, title, version, url, is_root, space_key: space.to_string(), depth: 0, position: 0, index_status, index_note, body: analyze_body(storage) }
 }
 
 /// Levels between `page` and the root `root_id`, from Confluence `ancestors` (1 when unknown).
@@ -291,6 +323,57 @@ pub fn test_basis_pages(r: &SourcesReport) -> (Option<TestBasisPage>, Option<Tes
             .map(|p| tb(p, format!("System Design: {} (page Pengembang, tidak ada child System Design)", p.title)))
     });
     (brd, design)
+}
+
+/// A feature found by reading the body of a Pengembang page (Generate In Scope).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScopeFeature {
+    pub name: String,
+    /// The body headings that show what the page designs (at most 3).
+    pub parts: Vec<String>,
+    pub page_id: String,
+    pub title: String,
+    pub url: String,
+    pub version: Option<String>,
+}
+
+/// Titles of pages that are not a feature: the System Design page itself, the RTM, the NFR page, revision pages.
+fn is_support_page(title: &str) -> bool {
+    let t = title.to_lowercase();
+    ["system design", "traceability", "non-functional", "non functional", "nfr", "revision"].iter().any(|k| t.contains(k))
+}
+
+/// "CR260403_Functional Requirement Design - Update Parameter Dedup LOS" -> "Update Parameter Dedup LOS".
+fn feature_name(title: &str) -> String {
+    let t = title.rsplit(" - ").next().unwrap_or(title).trim();
+    t.trim_start_matches('#').trim_start_matches(|c: char| c.is_ascii_digit()).trim().to_string()
+}
+
+/// In Scope from the pages below the Pengembang page (the System Design pages): a page is a feature only
+/// when its BODY holds design content (its own headings, text or images). An empty page, a page that only
+/// lists its children, the RTM and the NFR page are not features. The title only names the feature.
+pub fn scope_features(r: &SourcesReport) -> Vec<ScopeFeature> {
+    r.pages
+        .iter()
+        .filter(|p| p.role == Role::Pengembang && !p.is_root && !is_support_page(&p.title))
+        .filter(|p| p.body.text_chars >= 20 || p.body.images > 0 || !p.body.headings.is_empty())
+        .map(|p| {
+            let name = feature_name(&p.title);
+            let words = |s: &str| s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect::<std::collections::HashSet<_>>();
+            let nw = words(&name);
+            // a heading that only repeats the feature name adds nothing
+            let parts = p.body.headings.iter().filter(|h| !words(h).is_subset(&nw)).take(3).cloned().collect();
+            (name, parts, p)
+        })
+        .map(|(name, parts, p)| ScopeFeature { name, parts, page_id: p.page_id.clone(), title: p.title.clone(), url: p.url.clone(), version: p.version.clone() })
+        .filter(|f| !f.name.is_empty())
+        .collect()
+}
+/// User rule for the TMP Checklist table (as the gold TMP pages): Perencanaan = the BRD page the
+/// user entered, Pengembangan = the Pengembang page the user entered. `None` = page not read.
+pub fn checklist_pages(r: &SourcesReport) -> (Option<TestBasisPage>, Option<TestBasisPage>) {
+    let root = |role: Role| r.pages.iter().find(|p| p.role == role && p.is_root).map(|p| tb(p, format!("{}: {}", role.label(), p.title)));
+    (root(Role::Brd), root(Role::Pengembang))
 }
 
 /// Read both pages (and children as described in the module doc), index what changed.
@@ -767,4 +850,32 @@ mod tests {
         drop(rag);
         let _ = std::fs::remove_dir_all(path);
     }
-}
+
+    fn sp(id: &str, title: &str, is_root: bool, storage: &str) -> SourcePage {
+        SourcePage { role: Role::Pengembang, page_id: id.into(), title: title.into(), version: None, url: format!("https://c/p/{id}"), is_root, space_key: "SKU".into(), depth: 1, position: 0, index_status: IndexStatus::Indexed, index_note: None, body: analyze_body(storage) }
+    }
+
+    #[test]
+    fn a_page_is_a_scope_feature_only_when_its_body_holds_design_content() {
+        const FRD: &str = "<ac:structured-macro ac:name=\"toc\"><ac:parameter ac:name=\"maxLevel\">6</ac:parameter></ac:structured-macro><h1>DAFTAR ISI</h1><h1>1. Desain Front End</h1><h2>Tambah Parameter Automasi</h2><p><ac:image><ri:attachment ri:filename=\"a.png\" /></ac:image></p><h1>2. Sequence Diagram</h1><h1>3. Revision History</h1>";
+        let info = analyze_body(FRD);
+        assert_eq!((info.headings.clone(), info.images, info.text_chars), (vec!["Tambah Parameter Automasi".to_string()], 1, 0));
+        let r = SourcesReport {
+            pages: vec![
+                sp("1", "CR1_System Design", true, "<p><ac:structured-macro ac:name=\"children\" ac:schema-version=\"2\" /></p>"),
+                sp("2", "CR1_Functional Requirement Design - #1 Update Parameter Dedup LOS", false, FRD),
+                sp("3", "CR1_Functional Requirement Design - Halaman Kosong", false, ""),
+                sp("4", "CR1_Functional Requirement Design - Hanya Daftar Anak", false, "<p><ac:structured-macro ac:name=\"children\" ac:schema-version=\"2\" /></p><h1>DAFTAR ISI</h1>"),
+                sp("5", "CR1_Requirement Traceability Matrix (RTM)", false, "<h1>1. Requirement Traceability Matrix (RTM)</h1><table><tr><td>Isi tabel RTM yang panjang</td></tr></table>"),
+                sp("6", "CR1_Functional Requirement Design - Fitur Dengan Teks", false, "<p>Fitur ini mengubah alur persetujuan kartu kredit.</p>"),
+                sp("7", "CR1_Non-Functional Requirement Design - X", false, "<h1>1. Security</h1><p>Teks panjang tentang keamanan aplikasi.</p>"),
+            ],
+            ..Default::default()
+        };
+        let f = scope_features(&r);
+        assert_eq!(f.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), vec!["Update Parameter Dedup LOS", "Fitur Dengan Teks"]);
+        assert_eq!(f[0].parts, vec!["Tambah Parameter Automasi"]);
+        assert_eq!((f[0].page_id.as_str(), f[0].url.as_str()), ("2", "https://c/p/2"));
+        // no pages at all: no features
+        assert!(scope_features(&SourcesReport::default()).is_empty());
+    }}
