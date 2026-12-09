@@ -124,19 +124,21 @@ const RULES: &[(&str, bool, &[&str])] = &[
     ("reset / cabut akses", false, &["token", "otp", "akun test", "akun uji"]),
     ("hapus/anonim data sensitif", false, &["data sensitif", "pii", "anonim"]),
     ("inventaris data sensitif", false, &["data sensitif", "pii"]),
-    ("input null value", false, &["null"]),
-    ("input zero value", false, &["zero", "nol"]),
-    ("sql injection", false, &["sql injection", "injection", "html"]),
-    ("special character", false, &["karakter khusus", "special character", "simbol"]),
-    ("input masking", false, &["masking", "npwp", "nomor rekening", "no rekening", "nomor kartu", "no kartu", "nik"]),
+    // Generic QA words for the same idea (an empty input is "tanpa file", "tidak diisi", ...). They are matched
+    // against test text (scenarios, UT, UIT) as well as requirement text.
+    ("input null value", false, &["null", "kosong", "tidak diisi", "tanpa mengisi", "tanpa memilih", "tanpa file", "tanpa nomor", "tanpa alasan", "wajib diisi", "required property"]),
+    ("input zero value", false, &["zero", "nol", "nilai nol"]),
+    ("sql injection", false, &["sql injection", "injection", "html", "script", "tidak sesuai format", "bukan angka", "format string"]),
+    ("special character", false, &["karakter khusus", "special character", "simbol", "tidak sesuai format", "bukan angka", "format string"]),
+    ("input masking", false, &["masking", "termasking", "dimasking", "masked", "npwp", "nomor rekening", "no rekening", "nomor kartu", "no kartu", "nik"]),
     ("sangat tua", false, &["tahun 1900", "tanggal lahir", "backdate", "back date"]),
     ("lebih besar dari saat ini", false, &["future date", "tanggal mendatang", "tanggal lebih besar"]),
     ("separator ribuan", false, &["nominal", "desimal", "amount"]),
     ("regional setting", false, &["nominal", "desimal", "amount"]),
     ("input data negatif", false, &["negatif", "negative"]),
     ("melebihi limit", false, &["nominal", "limit", "amount"]),
-    ("maintenance bisnis parameter", false, &["parameter"]),
-    ("maintenance technical parameter", false, &["parameter teknis", "technical parameter", "konfigurasi"]),
+    ("maintenance bisnis parameter", false, &["parameter", "maintenance", "setting"]),
+    ("maintenance technical parameter", false, &["parameter teknis", "technical parameter", "konfigurasi", "maintenance", "setting"]),
     ("pengecekan sesuai dengan limit", false, &["limit"]),
     ("pengecekan dengan limit user", false, &["limit"]),
     ("platform android", false, &["android"]),
@@ -144,8 +146,8 @@ const RULES: &[(&str, bool, &[&str])] = &[
     ("perangkat tablet", false, &["tablet"]),
     ("automatic testing tools", false, &["automation", "otomasi", "automatic testing"]),
     ("melewati limit", false, &["mcs", "pengawasan bertingkat", "multi level"]),
-    ("trx bulk", false, &["bulk"]),
-    ("upload file yang sama", false, &["upload"]),
+    ("trx bulk", false, &["bulk", "duplicate", "duplikat", "ganda"]),
+    ("upload file yang sama", false, &["upload", "duplicate", "duplikat", "ganda", "lebih dari satu kali"]),
     ("berjalan secara otomatis", false, &["otomatis", "automation"]),
     ("rekening aktif", false, &["rekening"]),
     ("rekening close", false, &["rekening"]),
@@ -465,5 +467,358 @@ mod tests {
         assert!(!m["k5"].parent && !m["k7"].parent);
         assert_eq!(m["k5"].control, "- Input NULL value");
         assert_eq!(m["k7"].control, "Sudah dilakukan tes tanpa koneksi");
+    }
+}
+
+/// Opt-in measurement of how well the Type column can be decided, against real filled ITCC pages
+/// (`tests/fixtures/gold/<project>/itcc`) with the real BRD and Pengembang pages of the same project.
+/// ODPMDKCPD also has the SIT scenario titles (`jira_sit`), measured as an extra source.
+/// Note: the topic rules (RULES) were first written while reading the CCPIABKKA page, so that project
+/// is not an independent test of them; ODPMDKCPD is.
+///
+/// Run (needs the local Ollama; the model comes only from GEN_EVAL_MODEL, there is no default):
+///   $env:GEN_EVAL_MODEL="embeddinggemma:latest"
+///   cargo test --lib itcc_type_eval -j 1 -- --ignored --nocapture
+#[cfg(test)]
+mod eval_tests {
+    use super::*;
+    use crate::models::template::ElementKind;
+    use serde_json::{json, Value};
+    use std::collections::{HashMap, HashSet};
+
+    fn gold_pages(project: &str, kind: &str) -> Vec<(String, String)> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/gold").join(project).join(kind);
+        let mut out: Vec<(String, String)> = std::fs::read_dir(&dir)
+            .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+            .map(|e| {
+                let v: Value = serde_json::from_str(&std::fs::read_to_string(e.path()).unwrap()).unwrap();
+                (v["title"].as_str().unwrap().to_string(), v["body"].as_str().unwrap().to_string())
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
+    /// Visible text of a storage page, one block (paragraph, list item, cell) per line.
+    fn segments(html: &str, min_words: usize) -> Vec<String> {
+        let re = |p: &str| regex::Regex::new(p).unwrap();
+        let t = re(r"(?s)<ac:parameter[^>]*>.*?</ac:parameter>").replace_all(html, " ").to_string();
+        let t = re(r"(?i)</(p|li|td|th|tr|h[1-6]|div|ac:task-body)>|<br\s*/?>").replace_all(&t, "\n").to_string();
+        let t = re(r"<[^>]*>").replace_all(&t, " ").to_string();
+        let t = t.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"");
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        for line in t.lines() {
+            let l = line.split_whitespace().collect::<Vec<_>>().join(" ");
+            if l.split_whitespace().count() >= min_words && seen.insert(l.clone()) {
+                out.push(l.chars().take(600).collect());
+            }
+        }
+        out
+    }
+
+    fn ollama_embed(model: &str, inputs: &[String]) -> Result<Vec<Vec<f64>>, String> {
+        use std::io::{Read, Write};
+        let body = json!({ "model": model, "input": inputs, "keep_alive": "10m" }).to_string();
+        let mut s = std::net::TcpStream::connect("127.0.0.1:11434").map_err(|e| format!("Ollama: {e}"))?;
+        s.set_read_timeout(Some(std::time::Duration::from_secs(600))).ok();
+        write!(s, "POST /api/embed HTTP/1.0\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()).map_err(|e| e.to_string())?;
+        let mut buf = Vec::new();
+        s.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+        let pos = buf.windows(4).position(|w| w == b"\r\n\r\n").ok_or("no HTTP header")?;
+        if !String::from_utf8_lossy(&buf[..pos]).lines().next().unwrap_or("").contains(" 200") {
+            return Err(String::from_utf8_lossy(&buf[pos + 4..]).chars().take(200).collect());
+        }
+        let v: Value = serde_json::from_slice(&buf[pos + 4..]).map_err(|e| e.to_string())?;
+        Ok(v["embeddings"].as_array().ok_or("no embeddings")?.iter().map(|e| e.as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).collect()).unwrap_or_default()).collect())
+    }
+
+    /// Embeddings through a file cache in the temp dir, 32 texts per call.
+    fn embed_all(model: &str, texts: &[String]) -> Vec<Vec<f64>> {
+        let safe: String = model.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+        let path = std::env::temp_dir().join(format!("qab_itcc_eval_cache_{safe}.json"));
+        let mut cache: HashMap<String, Vec<f64>> = std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let missing: Vec<String> = texts.iter().filter(|t| !cache.contains_key(*t)).cloned().collect::<HashSet<_>>().into_iter().collect();
+        for chunk in missing.chunks(32) {
+            let vs = ollama_embed(model, chunk).unwrap_or_else(|e| panic!("embed: {e}"));
+            assert_eq!(vs.len(), chunk.len());
+            for (t, v) in chunk.iter().zip(vs) {
+                cache.insert(t.clone(), v);
+            }
+        }
+        if !missing.is_empty() {
+            let _ = std::fs::write(&path, serde_json::to_string(&cache).unwrap());
+        }
+        texts.iter().map(|t| cache[t].clone()).collect()
+    }
+
+    fn cos(a: &[f64], b: &[f64]) -> f64 {
+        let (mut d, mut x, mut y) = (0.0, 0.0, 0.0);
+        for (p, q) in a.iter().zip(b) {
+            d += p * q;
+            x += p * p;
+            y += q * q;
+        }
+        if x == 0.0 || y == 0.0 { 0.0 } else { d / (x.sqrt() * y.sqrt()) }
+    }
+
+    struct GoldRow {
+        control: String,
+        context: String,
+        gold: bool,
+    }
+
+    /// Control rows of the real filled page with their Type ("Mandatory" = true). Heading rows are left out.
+    fn gold_rows(project: &str) -> Vec<GoldRow> {
+        let page = gold_pages(project, "itcc").remove(0);
+        let els = crate::services::template_parser::parse_storage(&page.1);
+        let map = row_map(&els);
+        let mut rows: Vec<GoldRow> = Vec::new();
+        let mut keep: Vec<bool> = Vec::new();
+        let (mut l1, mut l2) = (String::new(), String::new());
+        let mut parent = false;
+        for e in els.iter().filter(|e| e.kind == ElementKind::TableCell) {
+            if is_control_header(e.label.as_deref()) {
+                let c = clean(&e.text);
+                let ctx = match level(&c) {
+                    1 => { l1 = c.clone(); l2.clear(); String::new() }
+                    2 => { l2 = c.clone(); l1.clone() }
+                    _ => format!("{l1} {l2}"),
+                };
+                parent = map.get(&e.key).is_some_and(|r| r.parent);
+                rows.push(GoldRow { control: c, context: ctx, gold: false });
+                keep.push(false);
+            } else if e.label.as_deref() == Some("Type") && !parent {
+                let t = clean(&e.text).to_lowercase();
+                if let (Some(r), Some(k)) = (rows.last_mut(), keep.last_mut()) {
+                    if t == "mandatory" || t == "not mandatory" {
+                        r.gold = t == "mandatory";
+                        *k = true;
+                    }
+                }
+            }
+        }
+        rows.into_iter().zip(keep).filter(|(_, k)| *k).map(|(r, _)| r).collect()
+    }
+
+    type Variant = (&'static str, Box<dyn Fn(&GoldRow) -> String>);
+
+    fn variants() -> [Variant; 2] {
+        [
+            ("A: teks poin saja", Box::new(|r: &GoldRow| bare(&r.control))),
+            ("B: poin dan induknya", Box::new(|r: &GoldRow| format!("{} {}", clean(&r.context).to_lowercase(), bare(&r.control)).trim().to_string())),
+        ]
+    }
+
+    /// One source set against one project's gold page. Returns the report text.
+    fn measure(project: &str, label: &str, kinds: &[&str], model: &str, rows: &[GoldRow]) -> String {
+        let segs: Vec<String> = kinds
+            .iter()
+            .flat_map(|k| gold_pages(project, k))
+            .flat_map(|(_, b)| segments(&b, if *kinds.last().unwrap() == "jira_sit" && b.matches("<p>").count() > 20 && b.len() < 6000 { 2 } else { 4 }))
+            .collect();
+        let src = ItccSource::new(segs.iter().map(String::as_str));
+        let (topic_rows, core_rows): (Vec<&GoldRow>, Vec<&GoldRow>) = rows.iter().partition(|r| topic(&r.control).is_some());
+        let mut md = String::new();
+        let mut say = |s: String| {
+            println!("{s}");
+            md.push_str(&s);
+            md.push('\n');
+        };
+        say(format!("## {project}: {label}\n"));
+        say(format!("Sumber: {} potongan teks. Baris dinilai: {} ({} berpokok topik, {} inti).\n", segs.len(), rows.len(), topic_rows.len(), core_rows.len()));
+        let core_m = core_rows.iter().filter(|r| r.gold).count();
+        say(format!("Baris inti (aturan: selalu Mandatory): di referensi Mandatory {core_m}, Not Mandatory {}. Benar {:.0}%.", core_rows.len() - core_m, 100.0 * core_m as f64 / core_rows.len().max(1) as f64));
+        let gm = topic_rows.iter().filter(|r| r.gold).count();
+        say(format!("Baris berpokok topik: Mandatory {gm}, Not Mandatory {}. Selalu Not Mandatory benar {:.0}%, selalu Mandatory benar {:.0}%.\n", topic_rows.len() - gm, 100.0 * (topic_rows.len() - gm) as f64 / topic_rows.len().max(1) as f64, 100.0 * gm as f64 / topic_rows.len().max(1) as f64));
+
+        let n = topic_rows.len().max(1) as f64;
+        let stat = |pred: &[bool]| {
+            let tp = pred.iter().zip(&topic_rows).filter(|(p, r)| **p && r.gold).count();
+            let fp = pred.iter().zip(&topic_rows).filter(|(p, r)| **p && !r.gold).count();
+            let fn_ = pred.iter().zip(&topic_rows).filter(|(p, r)| !**p && r.gold).count();
+            (pred.len() - fp - fn_, tp, fp, fn_)
+        };
+        let kw: Vec<bool> = topic_rows.iter().map(|r| is_mandatory(&r.control, &src).unwrap_or(false)).collect();
+        let (a, tp, fp, f) = stat(&kw);
+        say(format!("Cara 1, kata kunci: benar {a} dari {} ({:.0}%); tepat Mandatory {tp}, salah Mandatory {fp}, terlewat Mandatory {f}.\n", topic_rows.len(), 100.0 * a as f64 / n));
+
+        let seg_in: Vec<String> = segs.iter().map(|s| format!("title: none | text: {s}")).collect();
+        let sv = embed_all(model, &seg_in);
+        say(format!("Cara 2, embedding ({model}). Tiap sel: benar (tepat Mandatory / salah Mandatory / terlewat Mandatory).\n"));
+        say("| Batas | A: teks poin saja | B: poin dan induknya |\n|---|---|---|".into());
+        let mut scored: Vec<(&str, Vec<(f64, usize)>)> = Vec::new();
+        for (name, f) in variants().iter() {
+            let q: Vec<String> = topic_rows.iter().map(|r| format!("task: search result | query: {}", f(r))).collect();
+            let qv = embed_all(model, &q);
+            scored.push((name, qv.iter().map(|v| sv.iter().enumerate().map(|(i, x)| (cos(v, x), i)).fold((-1.0, 0), |a, b| if b.0 > a.0 { b } else { a })).collect()));
+        }
+        let mut best: (usize, f64, usize) = (0, 0.3, 0);
+        let mut thr = 0.30;
+        while thr <= 0.851 {
+            let mut cells = Vec::new();
+            for (vi, (_, s)) in scored.iter().enumerate() {
+                let pred: Vec<bool> = s.iter().map(|(sc, _)| *sc >= thr).collect();
+                let (a, tp, fp, f) = stat(&pred);
+                cells.push(format!("{a} ({:.0}%) ({tp}/{fp}/{f})", 100.0 * a as f64 / n));
+                if a > best.0 {
+                    best = (a, thr, vi);
+                }
+            }
+            say(format!("| {thr:.2} | {} | {} |", cells[0], cells[1]));
+            thr += 0.05;
+        }
+        say(format!("\nTerbaik: varian {} pada batas {:.2}: {} benar dari {}. Batas dipilih dari data yang sama dengan penilaian, jadi agak optimistis.\n", scored[best.2].0, best.1, best.0, topic_rows.len()));
+        say("Baris yang salah pada hasil terbaik:\n\n| Poin | Referensi | Skor | Potongan sumber terdekat |\n|---|---|---|---|".into());
+        let mut shown = 0;
+        for (r, (sc, i)) in topic_rows.iter().zip(&scored[best.2].1) {
+            if (*sc >= best.1) != r.gold && shown < 25 {
+                shown += 1;
+                say(format!("| {} | {} | {:.2} | {} |", bare(&r.control).chars().take(60).collect::<String>(), if r.gold { "Mandatory" } else { "Not Mandatory" }, sc, segs[*i].chars().take(90).collect::<String>().replace('|', "/")));
+            }
+        }
+        say(String::new());
+        md
+    }
+
+    /// One blocking generate call to the local Ollama (JSON answer, temperature 0, small context).
+    fn ollama_generate(model: &str, prompt: &str) -> Result<String, String> {
+        use std::io::{Read, Write};
+        let body = json!({ "model": model, "prompt": prompt, "stream": false, "format": "json", "keep_alive": "10m",
+            "options": { "temperature": 0, "num_predict": 60, "num_ctx": 2048 } })
+        .to_string();
+        let mut s = std::net::TcpStream::connect("127.0.0.1:11434").map_err(|e| format!("Ollama: {e}"))?;
+        s.set_read_timeout(Some(std::time::Duration::from_secs(600))).ok();
+        write!(s, "POST /api/generate HTTP/1.0\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()).map_err(|e| e.to_string())?;
+        let mut buf = Vec::new();
+        s.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+        let pos = buf.windows(4).position(|w| w == b"\r\n\r\n").ok_or("no HTTP header")?;
+        if !String::from_utf8_lossy(&buf[..pos]).lines().next().unwrap_or("").contains(" 200") {
+            return Err(String::from_utf8_lossy(&buf[pos + 4..]).chars().take(200).collect());
+        }
+        let v: Value = serde_json::from_slice(&buf[pos + 4..]).map_err(|e| e.to_string())?;
+        Ok(v["response"].as_str().unwrap_or("").to_string())
+    }
+
+    /// Cara 3: for each topic row the best source blocks (by embedding) go to a local LLM that says whether
+    /// one of them shows the point was tested or built. The answer counts only if it names one of the blocks
+    /// it was given. Answers are cached in the temp dir, so a stopped run continues where it ended.
+    ///
+    ///   $env:GEN_EVAL_MODEL="embeddinggemma:latest"; $env:GEN_EVAL_LLM_MODEL="<LLM installed in Ollama>"
+    ///   cargo test --lib itcc_type_eval_llm -j 1 -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn itcc_type_eval_llm() {
+        let model = std::env::var("GEN_EVAL_MODEL").ok().filter(|m| !m.trim().is_empty()).expect("set GEN_EVAL_MODEL");
+        let llm = std::env::var("GEN_EVAL_LLM_MODEL").ok().filter(|m| !m.trim().is_empty()).expect("set GEN_EVAL_LLM_MODEL (no default)");
+        let project = std::env::var("GEN_EVAL_PROJECT").unwrap_or_else(|_| "odpmdkcpd".into());
+        let kinds: Vec<&str> = if project == "odpmdkcpd" { vec!["brd", "pengembang", "jira_sit"] } else { vec!["brd", "pengembang"] };
+        let segs: Vec<String> = kinds.iter().flat_map(|k| gold_pages(&project, k)).flat_map(|(_, b)| segments(&b, 4)).collect();
+        let rows = gold_rows(&project);
+        let topic_rows: Vec<&GoldRow> = rows.iter().filter(|r| topic(&r.control).is_some()).collect();
+        let seg_in: Vec<String> = segs.iter().map(|s| format!("title: none | text: {s}")).collect();
+        let sv = embed_all(&model, &seg_in);
+        let q: Vec<String> = topic_rows.iter().map(|r| format!("task: search result | query: {}", bare(&r.control))).collect();
+        let qv = embed_all(&model, &q);
+
+        let safe: String = llm.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+        let cache_path = std::env::temp_dir().join(format!("qab_itcc_llm_cache_{safe}.json"));
+        let mut cache: HashMap<String, String> = std::fs::read_to_string(&cache_path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let started = std::time::Instant::now();
+        let mut calls = 0usize;
+        let mut preds: Vec<(bool, usize, Vec<usize>)> = Vec::new(); // (mandatory, named block, offered blocks)
+        for (r, v) in topic_rows.iter().zip(&qv) {
+            let mut order: Vec<(f64, usize)> = sv.iter().enumerate().map(|(i, x)| (cos(v, x), i)).collect();
+            order.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap());
+            let offered: Vec<usize> = order.iter().take(8).map(|(_, i)| *i).collect();
+            let blocks: String = offered.iter().enumerate().map(|(n, i)| format!("[{}] {}\n", n + 1, segs[*i].chars().take(220).collect::<String>())).collect();
+            let prompt = format!(
+                "Kamu QA. Poin checklist: \"{}\"\n\nTeks dari dokumen proyek ini:\n{blocks}\nApakah salah satu teks di atas menunjukkan bahwa hal pada poin checklist ini diuji atau dikerjakan di proyek ini? Skenario test yang menguji hal yang sama maknanya juga dihitung. Jawab hanya JSON: {{\"mandatory\": true atau false, \"nomor\": nomor teks bukti, atau 0}}",
+                clean(&r.control)
+            );
+            let answer = match cache.get(&prompt) {
+                Some(a) => a.clone(),
+                None => {
+                    let a = ollama_generate(&llm, &prompt).unwrap_or_else(|e| panic!("generate: {e}"));
+                    cache.insert(prompt.clone(), a.clone());
+                    let _ = std::fs::write(&cache_path, serde_json::to_string(&cache).unwrap());
+                    calls += 1;
+                    println!("[{}/{}] {:.0}s {}", calls, topic_rows.len(), started.elapsed().as_secs_f64(), a.replace('\n', " "));
+                    a
+                }
+            };
+            let j: Value = serde_json::from_str(&answer).unwrap_or(Value::Null);
+            let yes = j["mandatory"].as_bool().unwrap_or(false);
+            let nomor = j["nomor"].as_u64().unwrap_or(0) as usize;
+            let grounded = yes && (1..=offered.len()).contains(&nomor);
+            preds.push((grounded, if grounded { offered[nomor - 1] } else { 0 }, offered));
+        }
+        let n = topic_rows.len();
+        let tp = preds.iter().zip(&topic_rows).filter(|(p, r)| p.0 && r.gold).count();
+        let fp = preds.iter().zip(&topic_rows).filter(|(p, r)| p.0 && !r.gold).count();
+        let fn_ = preds.iter().zip(&topic_rows).filter(|(p, r)| !p.0 && r.gold).count();
+        let gm = topic_rows.iter().filter(|r| r.gold).count();
+        let mut md = format!("## Cara 3, LLM ({llm}), {project}\n\nBaris berpokok topik: {n} (Mandatory {gm}). Benar {} ({:.0}%); tepat Mandatory {tp}, salah Mandatory {fp}, terlewat Mandatory {fn_}. Selalu Not Mandatory benar {:.0}%. Jawaban tanpa nomor teks yang sah dihitung Not Mandatory.\n\n| Poin | Referensi | LLM | Teks yang disebut |\n|---|---|---|---|\n", n - fp - fn_, 100.0 * (n - fp - fn_) as f64 / n as f64, 100.0 * (n - gm) as f64 / n as f64);
+        for (r, p) in topic_rows.iter().zip(&preds) {
+            if p.0 != r.gold {
+                md.push_str(&format!("| {} | {} | {} | {} |\n", bare(&r.control).chars().take(60).collect::<String>(), if r.gold { "Mandatory" } else { "Not Mandatory" }, if p.0 { "Mandatory" } else { "Not Mandatory" }, if p.0 { segs[p.1].chars().take(90).collect::<String>().replace('|', "/") } else { String::new() }));
+            }
+        }
+        println!("{md}");
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../tools/generate-eval/report_ITCC_type_llm_{project}.md"));
+        std::fs::write(&out, md).unwrap();
+    }
+
+    /// Cara 1 only (no Ollama): the keyword rules against the gold pages, with the BRD left in or out of the source.
+    ///   cargo test --lib itcc_keyword_eval -j 1 -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn itcc_keyword_eval() {
+        for (project, sets) in [
+            ("ccpiabkka", vec![("BRD + Pengembang", vec!["brd", "pengembang"]), ("Pengembang saja (tanpa BRD)", vec!["pengembang"])]),
+            ("odpmdkcpd", vec![
+                ("BRD + Pengembang", vec!["brd", "pengembang"]),
+                ("BRD + Pengembang + skenario SIT", vec!["brd", "pengembang", "jira_sit"]),
+                ("Pengembang + skenario SIT (tanpa BRD)", vec!["pengembang", "jira_sit"]),
+            ]),
+        ] {
+            let rows = gold_rows(project);
+            let topic_rows: Vec<&GoldRow> = rows.iter().filter(|r| topic(&r.control).is_some()).collect();
+            for (label, kinds) in sets {
+                let segs: Vec<String> = kinds.iter().flat_map(|k| gold_pages(project, k)).flat_map(|(_, b)| segments(&b, 2)).collect();
+                let src = ItccSource::new(segs.iter().map(String::as_str));
+                let pred: Vec<bool> = topic_rows.iter().map(|r| is_mandatory(&r.control, &src).unwrap_or(false)).collect();
+                let tp = pred.iter().zip(&topic_rows).filter(|(p, r)| **p && r.gold).count();
+                let fp = pred.iter().zip(&topic_rows).filter(|(p, r)| **p && !r.gold).count();
+                let fn_ = pred.iter().zip(&topic_rows).filter(|(p, r)| !**p && r.gold).count();
+                let n = topic_rows.len();
+                println!("{project} | {label}: benar {} dari {n} ({:.0}%); tepat Mandatory {tp}, salah Mandatory {fp}, terlewat Mandatory {fn_}", n - fp - fn_, 100.0 * (n - fp - fn_) as f64 / n as f64);
+                for (p, r) in pred.iter().zip(&topic_rows) {
+                    if *p != r.gold {
+                        println!("    {} -> {}: {}", if r.gold { "Mandatory" } else { "Not Mandatory" }, if *p { "Mandatory" } else { "Not Mandatory" }, bare(&r.control).chars().take(70).collect::<String>());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn itcc_type_eval() {
+        let model = std::env::var("GEN_EVAL_MODEL").ok().filter(|m| !m.trim().is_empty()).expect("set GEN_EVAL_MODEL (embedding model installed in Ollama)");
+        let mut md = String::from("# Evaluasi Type ITCC\n\nPembanding: halaman ITCC yang sudah terisi benar. Cara 3 (LLM) belum diukur.\n\n");
+        for (project, sets) in [
+            ("ccpiabkka", vec![("BRD + Pengembang", vec!["brd", "pengembang"])]),
+            ("odpmdkcpd", vec![("BRD + Pengembang", vec!["brd", "pengembang"]), ("BRD + Pengembang + judul skenario SIT", vec!["brd", "pengembang", "jira_sit"])]),
+        ] {
+            let rows = gold_rows(project);
+            for (label, kinds) in sets {
+                md.push_str(&measure(project, label, &kinds, &model, &rows));
+            }
+        }
+        let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tools/generate-eval/report_ITCC_type.md");
+        std::fs::write(&out, md).unwrap();
     }
 }
