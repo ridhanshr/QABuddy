@@ -2693,7 +2693,13 @@ export function useAppState(loggedInUser: string = "", jiraToken: string = "", c
           indices.includes(entry.sourceTableIndex) ? indices : [...indices, entry.sourceTableIndex]
         );
       }
-      return current.filter((e) => e.id !== id);
+      return current
+        .filter((e) => e.id !== id)
+        .map((e, index) => ({
+          ...e,
+          testCaseNo: `TC${String(index + 1).padStart(3, "0")}`,
+          isDirty: true,
+        }));
     });
   };
 
