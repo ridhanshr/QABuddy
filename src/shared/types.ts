@@ -20,7 +20,8 @@ export type ViewKey =
   | "qa-documentation"
   | "defect-repository"
   | "test-cycle-manager"
-  | "project-management";
+  | "project-management"
+  | "create-uqa-ticket";
 export type ExtractionDepth = "comprehensive" | "happy-path" | "edge-case";
 export type IntentRoute = "jira" | "confluence" | "mixed" | "clarify";
 
@@ -865,6 +866,10 @@ export interface DesktopApi extends QaWorkflowApi, QaCoverageApi {
   loginUser: (pn: string, password: string) => Promise<{ success: boolean; role: string | null; jira_api_token: string | null; confluence_api_token: string | null; message: string }>;
   registerUser: (pn: string, password: string, role: string) => Promise<{ success: boolean; role: string | null; message: string }>;
   updateUserTokens: (pn: string, jiraApiToken: string, confluenceApiToken: string) => Promise<void>;
+  getUqaFormMetadata: (pn: string) => Promise<UqaFormMetadata>;
+  searchJiraUsers: (pn: string, query: string) => Promise<JiraUserOption[]>;
+  createUqaTicket: (pn: string, input: CreateUqaTicketInput, confirmed: boolean) => Promise<CreateUqaTicketResult>;
+  saveUqaTicketToDb: (pn: string, ticket: SaveUqaTicketInput) => Promise<void>;
   getMyUqaProjects: (username: string, displayName: string) => Promise<MonitoringUqaProject[]>;
   getMyTestExecutions: (username: string, displayName: string) => Promise<MonitoringTestExecution[]>;
   getTeByProjectPrefix: (projectPrefix: string) => Promise<MonitoringTestExecution[]>;
@@ -932,6 +937,42 @@ export interface DesktopApi extends QaWorkflowApi, QaCoverageApi {
   generateTestScenariosFromBitbucket: (request: BitbucketGenerateRequest) => Promise<BitbucketGenerateResponse>;
   syncBitbucketScenariosToJira: (request: BitbucketSyncScenariosRequest) => Promise<BitbucketSyncScenariosResponse>;
   explainBitbucketCode: (request: BitbucketExplainRequest) => Promise<BitbucketExplainResponse>;
+}
+
+export interface UqaFormMetadata {
+  projectKey: string;
+  issueType: string;
+  projectSizes: string[];
+  devTeams: string[];
+  unhandledRequiredFields: string[];
+}
+export interface JiraUserOption { name: string; displayName: string }
+export interface CreateUqaTicketInput {
+  jiraKeyProject: string;
+  projectTitle: string;
+  projectSize: string;
+  qaTeam: string;
+  qaSubTeam: string;
+  devTeam: string;
+  assignee: JiraUserOption;
+  productTesters: JiraUserOption[];
+}
+export interface ExistingUqaTicket { key: string; summary: string }
+export interface CreateUqaTicketResult {
+  status: "created" | "duplicate";
+  issueKey: string | null;
+  issueUrl: string | null;
+  summary: string;
+  existing: ExistingUqaTicket[];
+  dbSaved: boolean;
+  dbError: string | null;
+}
+export interface SaveUqaTicketInput {
+  issueKey: string;
+  summary: string;
+  assignee: string;
+  productTester: string;
+  status: string;
 }
 
 export interface UqaWithDates {

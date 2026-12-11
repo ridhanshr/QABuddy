@@ -447,6 +447,12 @@ const api = {
   loginUser: (pn: string, password: string) => cmd<{ success: boolean; role: string | null; jira_api_token: string | null; confluence_api_token: string | null; message: string }>("login_user", { pn, password }),
   registerUser: (pn: string, password: string, role: string) => cmd<{ success: boolean; role: string | null; message: string }>("register_user", { pn, password, role }),
   updateUserTokens: (pn: string, jiraApiToken: string, confluenceApiToken: string) => cmd<void>("update_user_tokens", { pn, jiraApiToken, confluenceApiToken }),
+  getUqaFormMetadata: (pn: string) => cmd<import("@shared/types").UqaFormMetadata>("get_uqa_form_metadata", { pn }),
+  searchJiraUsers: (pn: string, query: string) => cmd<import("@shared/types").JiraUserOption[]>("search_jira_users", { pn, query }),
+  createUqaTicket: (pn: string, input: import("@shared/types").CreateUqaTicketInput, confirmed: boolean) =>
+    cmd<import("@shared/types").CreateUqaTicketResult>("create_uqa_ticket", { pn, input, confirmed }),
+  saveUqaTicketToDb: (pn: string, ticket: import("@shared/types").SaveUqaTicketInput) =>
+    cmd<void>("save_uqa_ticket_to_db", { pn, ticket }),
   getMyUqaProjects: (username: string, displayName: string) => cmd<import("@shared/types").MonitoringUqaProject[]>("get_my_uqa_projects", { username, displayName }),
   getMyTestExecutions: (username: string, displayName: string) => cmd<import("@shared/types").MonitoringTestExecution[]>("get_my_test_executions", { username, displayName }),
   getTeByProjectPrefix: (projectPrefix: string) => cmd<import("@shared/types").MonitoringTestExecution[]>("get_te_by_project_prefix", { projectPrefix }),
