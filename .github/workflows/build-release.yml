@@ -106,7 +106,7 @@ jobs:
 
   release:
     needs: [build-mac, build-windows]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/dev-mirza'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -122,19 +122,19 @@ jobs:
         run: find release-artifacts -type f
 
       - name: Delete existing release
-        run: gh release delete "${{ github.ref_name }}" --yes || true
+        run: gh release delete "${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.1.16' }}" --yes || true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Create release
         run: |
           PRERELEASE_FLAG=""
-          if echo "${{ github.ref_name }}" | grep -qE 'dev|alpha|beta'; then
+          if echo "${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.1.16' }}" | grep -qE 'dev|alpha|beta'; then
             PRERELEASE_FLAG="--prerelease"
           fi
           mapfile -t FILES < <(find release-artifacts -type f)
-          gh release create "${{ github.ref_name }}" \
-            --title "${{ github.ref_name }}" \
+          gh release create "${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.1.16' }}" \
+            --title "${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'v1.1.16' }}" \
             --generate-notes \
             $PRERELEASE_FLAG \
             "${FILES[@]}"
