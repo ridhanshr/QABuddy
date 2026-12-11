@@ -41,7 +41,6 @@ export default function DocumentationSync() {
     fetchConfSteps,
     confFetchingSteps,
     saveSettings,
-    loggedInUser,
   } = useApp();
 
   const hasDeferredAttachments = useMemo(
@@ -58,6 +57,18 @@ export default function DocumentationSync() {
   const [importSelected, setImportSelected] = useState<Set<string>>(new Set());
   const [importingToForm, setImportingToForm] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+
+  const hasExistingEvidenceData = (entry: typeof confEntries[number]) => [
+    entry.issueKey,
+    entry.teJiraKey,
+    entry.section,
+    entry.functionName,
+    entry.scenario,
+    entry.inputData,
+    entry.steps,
+    entry.expectedResult,
+    entry.images?.length ? "has-images" : "",
+  ].some((value) => typeof value === "string" ? value.trim() : Boolean(value));
 
   const handleImportSearch = async () => {
     if (!importTeKey.trim()) return;
@@ -94,13 +105,26 @@ export default function DocumentationSync() {
       .sort((a, b) => (a.xray_rank ?? Number.MAX_SAFE_INTEGER) - (b.xray_rank ?? Number.MAX_SAFE_INTEGER))
       .map((tc) => tc.tc_key);
     try {
+      const normalizedImportTeKey = importTeKey.trim().toUpperCase();
+      const existingTeKey = confEntries.some((entry) =>
+        entry.teJiraKey?.trim().toUpperCase() === normalizedImportTeKey
+      );
+      const hasExistingData = confEntries.some(hasExistingEvidenceData);
+      if ((hasExistingData || existingTeKey) && !window.confirm(
+        existingTeKey
+          ? `TE Key ${normalizedImportTeKey} sudah ada di tabel. Import ulang akan menambahkan data duplikat. Lanjutkan?`
+          : `Tabel sudah berisi ${confEntries.filter(hasExistingEvidenceData).length} data. Import akan menambahkan data baru tanpa menghapus data lama. Lanjutkan?`
+      )) {
+        return;
+      }
       const details = await window.qaBuddy.fetchTcDetailsBatch(selectedKeys);
       const detailByKey = new Map(details.map((detail) => [detail.issueKey, detail]));
       const orderedDetails = selectedKeys
         .map((key) => detailByKey.get(key))
         .filter((detail): detail is NonNullable<typeof detail> => Boolean(detail));
       const jiraBaseUrl = config?.jira?.baseUrl?.replace(/\/$/, "") ?? "";
-      const startNo = confEntries.filter((e) => e.testCaseNo.trim()).length;
+      const hasOnlyBlankEntry = confEntries.length === 1 && !hasExistingData;
+      const startNo = hasOnlyBlankEntry ? 0 : confEntries.filter(hasExistingEvidenceData).length;
       const newEntries = orderedDetails.map((d, idx) => {
         const category = (d.labels ?? []).find((l) =>
           ["TC_HAPPY", "TC_UNHAPPY", "TC_REGRESSION"].includes(l)
@@ -125,11 +149,7 @@ export default function DocumentationSync() {
         };
       });
       setConfEntries((current) => {
-        // Remove the initial empty entry if it's the only one and untouched
-        const hasOnlyBlank =
-          current.length === 1 &&
-          !current[0].testCaseNo.trim() &&
-          !current[0].steps.trim();
+        const hasOnlyBlank = current.length === 1 && !hasExistingEvidenceData(current[0]);
         return hasOnlyBlank ? newEntries : [...current, ...newEntries];
       });
       setImportModalOpen(false);
@@ -143,24 +163,27 @@ export default function DocumentationSync() {
     }
   };
 
-  // When user sets result to PASS/FAILED on an entry that came from an import,
-  // also update Xray test run status + DB silently in the background.
-  const handleSetResult = (item: { id: string; issueKey?: string; teJiraKey?: string }, result: string) => {
+  // Result hanya disimpan di evidence lokal. Tidak mengubah Xray Test Execution.
+  const handleSetResult = (item: { id: string }, result: string) => {
     updateConfEntry(item.id, "result", result);
-    const tcKey = item.issueKey;
-    const teKey = item.teJiraKey;
-    if (!tcKey || !teKey) return;
-    const xrayStatus = result === "PASS" ? "PASS" : "FAIL";
-    const dbStatus = result === "PASS" ? "PASS" : "FAIL";
-    void Promise.all([
-      window.qaBuddy.updateTestRunStatus(teKey, tcKey, xrayStatus),
-      window.qaBuddy.updateTestCaseRunStatus(tcKey, teKey, dbStatus, loggedInUser),
-    ]).catch((e) => console.error("[handleSetResult] update test run failed:", e));
   };
 
   const [draftSections, setDraftSections] = useState<Record<string, string>>({});
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set());
   const [newSectionName, setNewSectionName] = useState("");
+
+  const numberingNeedsFix = useMemo(
+    () => confEntries.some((entry, index) => entry.testCaseNo !== `TC${String(index + 1).padStart(3, "0")}`),
+    [confEntries]
+  );
+
+  const renumberTestCases = () => {
+    setConfEntries((current) => current.map((entry, index) => ({
+      ...entry,
+      testCaseNo: `TC${String(index + 1).padStart(3, "0")}`,
+      isDirty: true,
+    })));
+  };
 
   // Track which entry card the mouse is currently hovering over so the global
   // paste listener knows which entry to attach the image to. A plain div cannot
@@ -529,7 +552,7 @@ export default function DocumentationSync() {
          {/* </div> */}
          <div className="page-header evidence-toolbar" style={{ marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
             <div>
-              <h4 style={{ margin: 0 }}>Evidence entries</h4>
+              <h4 style={{ margin: 0 }}>Evidence entries {numberingNeedsFix && <button className="icon-button" onClick={renumberTestCases} type="button" title="Nomor Test Case tidak urut. Klik untuk merapikan nomor." aria-label="Rapikan nomor Test Case" style={{ color: 'var(--warning)', background: 'color-mix(in srgb, var(--warning) 12%, transparent)', borderRadius: 8, padding: 4 }}><span className="material-symbols" style={{ fontSize: 18 }}>warning</span></button>}</h4>
               <p style={{ margin: '5px 0 0', fontSize: 12, color: 'var(--on-surface-variant)' }}>Susun evidence berdasarkan module dan status eksekusi.</p>
             </div>
             <div style={{ display: 'flex', gap: 8 }}>

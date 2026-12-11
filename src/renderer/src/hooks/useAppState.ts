@@ -2693,10 +2693,14 @@ export function useAppState(loggedInUser: string = "", jiraToken: string = "", c
           indices.includes(entry.sourceTableIndex) ? indices : [...indices, entry.sourceTableIndex]
         );
       }
+      const removedSourceIndex = entry?.sourceTableIndex;
       return current
         .filter((e) => e.id !== id)
         .map((e, index) => ({
           ...e,
+          ...(typeof removedSourceIndex === "number" && typeof e.sourceTableIndex === "number" && e.sourceTableIndex > removedSourceIndex
+            ? { sourceTableIndex: e.sourceTableIndex - 1 }
+            : {}),
           testCaseNo: `TC${String(index + 1).padStart(3, "0")}`,
           isDirty: true,
         }));
